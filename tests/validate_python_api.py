@@ -4240,14 +4240,31 @@ def validate_text_animator_contract(module) -> list[str]:
         failures.append("Text.tracking must return the Text")
     if not isinstance(title.words[0].animate.reveal("from_below"), module.Anim):
         failures.append("the text selection reveal(style) form stopped working")
+    for style in ("slide_left", "slide_right", "pop", "bounce", "rotate", "flip", "drop", "scatter", "zoom"):
+        for build in (title.animate.reveal, title.animate.conceal):
+            if not isinstance(build(style, by="word", order="random", seed=4), module.Anim):
+                failures.append(f"{style} must build an Anim")
+    circle = scene.geometry.circle(1.0)
+    for style in ("slide", "fly", "wipe", "zoom", "pop", "bounce", "spin", "blur"):
+        args = (module.Direction.LEFT,) if style in ("slide", "fly", "wipe") else ()
+        for side in ("in", "out"):
+            anim = getattr(circle.animate, f"{style}_{side}")(*args)
+            scene.play(anim.duration(0.4))
+    scene.play(title.animate.blur_out(by="word"))
     rejected = (
+        (ValueError, lambda: title.animate.conceal(order="sideways")),
+        (ValueError, lambda: title.animate.reveal(order="sideways")),
+        (ValueError, lambda: circle.animate.fade_out_to(module.Direction.LEFT, -1)),
+        (ValueError, lambda: circle.animate.shrink_to_point(float("nan"), 1)),
+        (ValueError, lambda: circle.animate.opacity(0.5).pop_in()),
+        (TypeError, lambda: title.words[0].animate.reveal("fade", order="center")),
         (ValueError, lambda: title.animator(shape="wobble")),
         (ValueError, lambda: title.animator(by="sentence")),
         (ValueError, lambda: wave.set(opacity=2.0)),
         (ValueError, lambda: title.animate.reveal(style="wipe")),
         (ValueError, lambda: title.animate.blur_in(sigma=-1.0)),
         (TypeError, lambda: title.words[0].animate.reveal("fade", by="word")),
-        (TypeError, lambda: scene.geometry.circle(1.0).animate.blur_in()),
+        (TypeError, lambda: circle.animate.blur_in(by="word")),
         (ValueError, lambda: title.animate.opacity(0.5).tracking(0.2)),
     )
     for error, build in rejected:

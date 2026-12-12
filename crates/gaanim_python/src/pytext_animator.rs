@@ -104,15 +104,20 @@ pub(crate) fn text_reveal(
     by: &str,
     mask: bool,
     stagger: f64,
+    order: &str,
+    seed: u64,
 ) -> PyResult<PyCanvasAnim> {
     require_text_effect_slot(anim, "reveal")?;
     let style = parse_style(style)?;
     let unit = parse_unit(by)?;
     require_non_negative("stagger", stagger)?;
+    let order = parse_order(order)?;
     anim.inner
         .clone()
         .text_reveal(unit, style, mask, stagger)
-        .map(|inner| PyCanvasAnim { inner })
+        .map(|inner| PyCanvasAnim {
+            inner: inner.draw_order(order).draw_seed(seed),
+        })
         .map_err(text_error)
 }
 
@@ -249,31 +254,38 @@ impl PyText {
 #[pymethods]
 impl PyCanvasAnim {
     /// The exit symmetric to `reveal`.
-    #[pyo3(signature = (style="slide_up", *, by="line", mask=true, stagger=0.06))]
-    fn conceal(&self, style: &str, by: &str, mask: bool, stagger: f64) -> PyResult<Self> {
+    #[pyo3(signature = (style="slide_up", *, by="line", mask=true, stagger=0.06, order="forward", seed=0))]
+    fn conceal(
+        &self,
+        style: &str,
+        by: &str,
+        mask: bool,
+        stagger: f64,
+        order: &str,
+        seed: u64,
+    ) -> PyResult<Self> {
         require_text_effect_slot(self, "conceal")?;
         let style = parse_style(style)?;
         let unit = parse_unit(by)?;
         require_non_negative("stagger", stagger)?;
+        let order = parse_order(order)?;
         self.inner
             .clone()
             .text_conceal(unit, style, mask, stagger)
-            .map(|inner| Self { inner })
+            .map(|inner| Self {
+                inner: inner.draw_order(order).draw_seed(seed),
+            })
             .map_err(text_error)
     }
 
-    /// Bring units in from a transparent blur.
-    #[pyo3(signature = (sigma=0.3, *, by="grapheme", stagger=0.02))]
-    fn blur_in(&self, sigma: f64, by: &str, stagger: f64) -> PyResult<Self> {
-        require_text_effect_slot(self, "blur_in")?;
-        require_non_negative("sigma", sigma)?;
-        let unit = parse_unit(by)?;
-        require_non_negative("stagger", stagger)?;
-        self.inner
-            .clone()
-            .blur_in(sigma, unit, stagger)
-            .map(|inner| Self { inner })
-            .map_err(text_error)
+    #[pyo3(signature = (sigma=0.3, *, by=None, stagger=None))]
+    fn blur_in(&self, sigma: f64, by: Option<&str>, stagger: Option<f64>) -> PyResult<Self> {
+        self.blur_preset(sigma, by, stagger, false)
+    }
+
+    #[pyo3(signature = (sigma=0.3, *, by=None, stagger=None))]
+    fn blur_out(&self, sigma: f64, by: Option<&str>, stagger: Option<f64>) -> PyResult<Self> {
+        self.blur_preset(sigma, by, stagger, true)
     }
 
     /// Move a Text made by `text.on_path` along its path to `value`.
@@ -298,6 +310,34 @@ impl PyCanvasAnim {
     }
 }
 
+impl PyCanvasAnim {
+    fn blur_preset(
+        &self,
+        sigma: f64,
+        by: Option<&str>,
+        stagger: Option<f64>,
+        exit: bool,
+    ) -> PyResult<Self> {
+        let name = if exit { "blur_out" } else { "blur_in" };
+        require_text_effect_slot(self, name)?;
+        require_non_negative("sigma", sigma)?;
+        if !self.inner.property_target_is_text() {
+            if by.is_some() || stagger.is_some() {
+                return Err(PyTypeError::new_err("by and stagger require a Text target"));
+            }
+            return self.appearance(name, gaanim_api::anim::Appearance::Blur(sigma), exit);
+        }
+        let unit = parse_unit(by.unwrap_or("grapheme"))?;
+        let stagger = stagger.unwrap_or(0.02);
+        require_non_negative("stagger", stagger)?;
+        self.inner
+            .clone()
+            .text_blur(sigma, unit, stagger, exit)
+            .map(|inner| Self { inner })
+            .map_err(text_error)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -311,9 +351,11 @@ mod tests {
             inner: text.animate(),
         };
         for anim in [
-            text_reveal(&proxy(), "slide_up", "line", true, 0.06).unwrap(),
-            proxy().conceal("fade", "word", true, 0.04).unwrap(),
-            proxy().blur_in(0.3, "grapheme", 0.02).unwrap(),
+            text_reveal(&proxy(), "slide_up", "line", true, 0.06, "forward", 0).unwrap(),
+            proxy()
+                .conceal("fade", "word", true, 0.04, "reverse", 0)
+                .unwrap(),
+            proxy().blur_in(0.3, Some("grapheme"), Some(0.02)).unwrap(),
             proxy().tracking(0.4).unwrap(),
         ] {
             assert!(matches!(
@@ -321,25 +363,28 @@ mod tests {
                 AnimationType::TextAnimator(_)
             ));
         }
-        assert!(text_reveal(&proxy(), "wipe", "line", true, 0.06).is_err());
-        assert!(proxy().blur_in(0.3, "sentence", 0.02).is_err());
+        assert!(text_reveal(&proxy(), "wipe", "line", true, 0.06, "forward", 0).is_err());
+        assert!(proxy().blur_in(0.3, Some("sentence"), Some(0.02)).is_err());
         assert!(proxy().tracking(f64::NAN).is_err());
         // Presets replace the animation, so they refuse earlier targets.
         let moved = PyCanvasAnim {
             inner: text.animate().opacity(0.5),
         };
-        assert!(moved.blur_in(0.3, "grapheme", 0.02).is_err());
+        assert!(moved.blur_in(0.3, Some("grapheme"), Some(0.02)).is_err());
     }
 
     #[test]
-    fn presets_reject_non_text_drawables() {
+    fn drawable_blur_rejects_text_only_options() {
         let mut scene = SceneModel::new(640, 360);
         let circle = scene.circle(1.0);
         let proxy = PyCanvasAnim {
             inner: circle.animate(),
         };
         pyo3::Python::initialize();
-        let error = proxy.blur_in(0.3, "grapheme", 0.02).unwrap_err();
+        assert!(proxy.blur_in(0.3, None, None).is_ok());
+        let error = proxy
+            .blur_in(0.3, Some("grapheme"), Some(0.02))
+            .unwrap_err();
         pyo3::Python::attach(|py| assert!(error.is_instance_of::<PyTypeError>(py)));
     }
 }

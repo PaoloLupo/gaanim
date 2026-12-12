@@ -1509,6 +1509,7 @@ fn writes_bound_channel(
                 FadeIn
                     | FadeOut
                     | FadeInFrom { .. }
+                    | Appearance { .. }
                     | Create3D
                     | ReplacementTransform { .. }
                     | MagicMove { .. }
@@ -1610,6 +1611,22 @@ fn animation_channels(anim: &Anim) -> Vec<String> {
         return channels;
     }
     let compound_channels: &[&str] = match &anim.inner.anim_type {
+        Appearance { style, .. } => {
+            use crate::anim::Appearance as Preset;
+            match style {
+                Preset::Slide(_) | Preset::Fly(_) | Preset::FadeShift(_) => {
+                    &["translation", "opacity"]
+                }
+                Preset::Zoom
+                | Preset::Pop
+                | Preset::Bounce
+                | Preset::ShrinkEdge(_)
+                | Preset::ShrinkPoint(_) => &["translation", "scale", "opacity"],
+                Preset::Spin => &["scale", "rotation", "opacity"],
+                Preset::Blur(_) => &["blur", "opacity"],
+                Preset::Wipe(_) => &["clip", "opacity"],
+            }
+        }
         FadeInFrom { .. } => &["translation", "opacity"],
         RotateBy { pivot: Some(_), .. } => &["rotation", "translation"],
         GrowFromPoint { .. } | GrowFromEdge { .. } | CameraViewPop { .. } => {

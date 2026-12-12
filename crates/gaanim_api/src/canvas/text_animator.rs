@@ -104,13 +104,16 @@ impl SelectorShape {
 pub struct TextAnimatorOut {
     /// Displacement in scene units.
     pub offset: DVec2,
-    /// Displacement in multiples of each unit's row height (used by the
-    /// masked reveal presets so a unit clears its own mask).
+    /// Displacement in row heights, or unit widths for masked horizontal slides.
     pub relative_offset: DVec2,
     /// Absolute opacity of every glyph.
     pub opacity: Option<f32>,
     /// Scale factor around the center of each unit.
     pub scale: Option<f64>,
+    /// Compress the vertical axis alone (a 2D flip).
+    pub flip: bool,
+    /// Give each unit a seeded direction instead of a common offset.
+    pub scatter: bool,
     /// Counterclockwise rotation in radians around the center of each unit.
     pub rotation: Option<f64>,
     /// Gaussian blur sigma in scene units.
@@ -171,18 +174,36 @@ pub enum TextRevealStyle {
     #[default]
     SlideUp,
     SlideDown,
+    SlideLeft,
+    SlideRight,
+    Pop,
+    Bounce,
+    Rotate,
+    Flip,
+    Drop,
+    Scatter,
+    Zoom,
     Fade,
     Scale,
     Blur,
 }
 
 impl TextRevealStyle {
-    pub const NAMES: &'static str = "slide_up, slide_down, fade, scale, or blur";
+    pub const NAMES: &'static str = "slide_up, slide_down, slide_left, slide_right, pop, bounce, rotate, flip, drop, scatter, zoom, fade, scale, or blur";
 
     pub fn parse(name: &str) -> Option<Self> {
         Some(match name {
             "slide_up" => Self::SlideUp,
             "slide_down" => Self::SlideDown,
+            "slide_left" => Self::SlideLeft,
+            "slide_right" => Self::SlideRight,
+            "pop" => Self::Pop,
+            "bounce" => Self::Bounce,
+            "rotate" => Self::Rotate,
+            "flip" => Self::Flip,
+            "drop" => Self::Drop,
+            "scatter" => Self::Scatter,
+            "zoom" => Self::Zoom,
             "fade" => Self::Fade,
             "scale" => Self::Scale,
             "blur" => Self::Blur,
@@ -190,30 +211,53 @@ impl TextRevealStyle {
         })
     }
 
-    /// Out state of the style. Masked slides travel one full row so each
-    /// unit hides behind its own mask; unmasked slides travel less and fade.
+    /// Masked slides clear their own box. Unmasked slides move and fade.
     pub fn out_state(self, mask: bool) -> TextAnimatorOut {
-        let slide = |direction: f64| {
-            if mask {
-                TextAnimatorOut {
-                    relative_offset: DVec2::new(0.0, direction),
-                    ..Default::default()
-                }
-            } else {
-                TextAnimatorOut {
-                    relative_offset: DVec2::new(0.0, 0.6 * direction),
-                    opacity: Some(0.0),
-                    ..Default::default()
-                }
-            }
+        let slide = |direction: DVec2| TextAnimatorOut {
+            relative_offset: direction * if mask { 1.0 } else { 0.6 },
+            opacity: (!mask).then_some(0.0),
+            ..Default::default()
+        };
+        let faded = TextAnimatorOut {
+            opacity: Some(0.0),
+            ..Default::default()
         };
         match self {
-            Self::SlideUp => slide(-1.0),
-            Self::SlideDown => slide(1.0),
-            Self::Fade => TextAnimatorOut {
-                opacity: Some(0.0),
+            Self::SlideUp => slide(DVec2::NEG_Y),
+            Self::SlideDown => slide(DVec2::Y),
+            Self::SlideLeft => slide(DVec2::X),
+            Self::SlideRight => slide(DVec2::NEG_X),
+            Self::Pop => TextAnimatorOut {
+                scale: Some(0.0),
                 ..Default::default()
             },
+            Self::Bounce => TextAnimatorOut {
+                relative_offset: DVec2::Y * 1.5,
+                ..faded
+            },
+            Self::Rotate => TextAnimatorOut {
+                rotation: Some(-std::f64::consts::FRAC_PI_2),
+                ..faded
+            },
+            Self::Flip => TextAnimatorOut {
+                scale: Some(0.0),
+                flip: true,
+                ..faded
+            },
+            Self::Drop => TextAnimatorOut {
+                relative_offset: DVec2::Y * 2.0,
+                ..faded
+            },
+            Self::Scatter => TextAnimatorOut {
+                scatter: true,
+                scale: Some(0.6),
+                ..faded
+            },
+            Self::Zoom => TextAnimatorOut {
+                scale: Some(1.8),
+                ..faded
+            },
+            Self::Fade => faded,
             Self::Scale => TextAnimatorOut {
                 opacity: Some(0.0),
                 scale: Some(0.4),
@@ -236,7 +280,24 @@ impl TextRevealStyle {
     }
 
     fn masks(self) -> bool {
-        matches!(self, Self::SlideUp | Self::SlideDown)
+        matches!(
+            self,
+            Self::SlideUp | Self::SlideDown | Self::SlideLeft | Self::SlideRight
+        )
+    }
+
+    fn easing(self, exit: bool) -> RateFunc {
+        let curve = match self {
+            Self::Pop => EasingCurve::Back,
+            Self::Bounce => EasingCurve::Bounce,
+            Self::Drop => return RateFunc::EaseIn(EasingCurve::Quadratic),
+            _ => EasingCurve::Cubic,
+        };
+        if exit {
+            RateFunc::EaseIn(curve)
+        } else {
+            RateFunc::EaseOut(curve)
+        }
     }
 }
 
@@ -447,14 +508,12 @@ impl Anim {
             },
             unit,
             style.out_state(mask),
-            preset_easing(),
+            style.easing(false),
         )
     }
 
-    /// The exit matching [`Self::text_reveal`]: units leave in reading
-    /// order, `stagger` seconds apart, and stay hidden. Slides continue the
-    /// reveal's motion, so `SlideUp` exits upward out of each row mask and
-    /// `SlideDown` downward; units accelerate out (ease-in cubic).
+    /// Exit matching [`Self::text_reveal`]. Units leave in reading order by
+    /// default, `stagger` seconds apart. Slides continue in the same direction.
     pub fn text_conceal(
         self,
         unit: TextRevealUnit,
@@ -474,7 +533,7 @@ impl Anim {
             },
             unit,
             style.exit_state(mask),
-            RateFunc::EaseIn(EasingCurve::Cubic),
+            style.easing(true),
         )
     }
 
@@ -486,14 +545,25 @@ impl Anim {
         unit: TextRevealUnit,
         stagger: f64,
     ) -> Result<Self, TextAnimatorError> {
+        self.text_blur(sigma, unit, stagger, false)
+    }
+
+    /// Fade units away into a Gaussian blur, or reveal them from it.
+    pub fn text_blur(
+        self,
+        sigma: f64,
+        unit: TextRevealUnit,
+        stagger: f64,
+        exit: bool,
+    ) -> Result<Self, TextAnimatorError> {
         self.text_animator(
-            "blur_in",
+            if exit { "blur_out" } else { "blur_in" },
             TextAnimatorKind::Sweep {
                 from: 0.0,
                 to: 1.0,
                 stagger: Some(stagger),
                 mask: false,
-                exit: false,
+                exit,
             },
             unit,
             TextAnimatorOut {
@@ -501,7 +571,11 @@ impl Anim {
                 blur: Some(sigma.max(0.0)),
                 ..Default::default()
             },
-            preset_easing(),
+            if exit {
+                RateFunc::EaseIn(EasingCurve::Cubic)
+            } else {
+                preset_easing()
+            },
         )
     }
 
@@ -528,6 +602,7 @@ impl TextAnimatorSpec {
             TextAnimatorKind::Sweep { mask, .. } => (
                 out.offset != DVec2::ZERO
                     || out.relative_offset != DVec2::ZERO
+                    || out.scatter
                     || out.tracking.is_some(),
                 mask,
             ),
@@ -963,6 +1038,21 @@ impl SceneBuilder<'_, '_, '_> {
             let mask_box = kurbo::Rect::new(unit_box.x0, row_box.y0, unit_box.x1, row_box.y1);
             let pad = MASK_PAD * mask_box.height();
             let travel = mask_box.height() + 2.0 * pad;
+            // Horizontal slides clear the entire unit, including long words.
+            let horizontal = mask && out.relative_offset.x != 0.0;
+            let x_travel = if horizontal {
+                mask_box.width() + 2.0 * pad
+            } else {
+                travel
+            };
+            let relative = if out.scatter {
+                // A golden angle separates adjacent units. The seed rotates the pattern.
+                let phase = spec.seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) as f64 / u64::MAX as f64;
+                DVec2::from_angle(phase * std::f64::consts::TAU + unit as f64 * 2.399963229728653)
+                    * 2.0
+            } else {
+                out.relative_offset
+            };
             let pivot = unit_box.center();
 
             for &glyph in members {
@@ -989,8 +1079,8 @@ impl SceneBuilder<'_, '_, '_> {
                 let mut target = rest;
                 let tracking = out.tracking.unwrap_or(0.0) * factors[glyph] / x_scale;
                 target.translation += DVec3::new(
-                    local_offset.x + out.relative_offset.x * travel + tracking,
-                    local_offset.y + out.relative_offset.y * travel,
+                    local_offset.x + relative.x * x_travel + tracking,
+                    local_offset.y + relative.y * travel,
                     0.0,
                 );
                 if let Some(rotation) = out.rotation {
@@ -1000,7 +1090,11 @@ impl SceneBuilder<'_, '_, '_> {
                         );
                 }
                 if let Some(scale) = out.scale {
-                    target.scale = rest.scale * scale;
+                    target.scale = if out.flip {
+                        rest.scale * DVec3::new(1.0, scale, 1.0)
+                    } else {
+                        rest.scale * scale
+                    };
                 }
                 let moves = target != rest;
                 let rest_opacity = state.opacity;
@@ -1050,7 +1144,7 @@ impl SceneBuilder<'_, '_, '_> {
                     lenses.push(dynamic(lens.clone()));
                 }
                 let unit_mask = (mask && moves).then(|| UnitMaskLens {
-                    rect: mask_box.inflate(mask_box.height(), pad),
+                    rect: mask_box.inflate(if horizontal { pad } else { mask_box.height() }, pad),
                     rest,
                     out: target,
                 });

@@ -223,6 +223,22 @@ pub enum PropertyScale {
     By(DVec3),
 }
 
+/// The pose or effect at the hidden end of an entrance or exit.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Appearance {
+    FadeShift(DVec3),
+    Slide(DVec3),
+    Fly(DVec3),
+    Zoom,
+    Pop,
+    Bounce,
+    Spin,
+    Blur(f64),
+    ShrinkPoint(DVec3),
+    ShrinkEdge(DVec3),
+    Wipe(DVec3),
+}
+
 /// High-level, developer-friendly animation types that do not require explicitly defining
 /// the initial "from" properties (resolved dynamically at timeline playback scheduling).
 #[derive(Debug, Clone)]
@@ -407,6 +423,10 @@ pub enum AnimationType {
     },
     FadeTo {
         to: f32,
+    },
+    Appearance {
+        style: Appearance,
+        exit: bool,
     },
     FadeIn,
     FadeOut,
@@ -824,6 +844,7 @@ impl AnimationBuilder {
             | AnimationType::DrawBorderThenFill { config } => {
                 config.order = order;
             }
+            AnimationType::TextAnimator(spec) => spec.order = order,
             _ => {}
         }
         self
@@ -839,6 +860,7 @@ impl AnimationBuilder {
             | AnimationType::DrawBorderThenFill { config } => {
                 config.seed = seed;
             }
+            AnimationType::TextAnimator(spec) => spec.seed = seed,
             _ => {}
         }
         self
@@ -903,6 +925,14 @@ impl AnimationType {
             || matches!(self, Self::TextSelectionProperties { properties, .. } if properties.is_empty())
     }
 
+    /// An entry that owns the target's opacity, including during a delay.
+    pub(crate) fn fades_in(&self) -> bool {
+        matches!(
+            self,
+            Self::FadeIn | Self::FadeInFrom { .. } | Self::Appearance { exit: false, .. }
+        )
+    }
+
     /// Whether this animation shows its target or changes how opaque it
     /// is: once one has played, a later fade-in is no longer the target's
     /// entry, which hides it until then.
@@ -922,6 +952,7 @@ impl AnimationType {
             | Self::GrowArrow
             | Self::FadeTo { .. }
             | Self::FadeIn
+            | Self::Appearance { .. }
             | Self::FadeInFrom { .. }
             | Self::FadeOut
             | Self::TextMotion(_)
@@ -983,6 +1014,19 @@ impl AnimationType {
 
     pub fn default_rate_func(&self) -> RateFunc {
         match self {
+            Self::Appearance { style, exit } => {
+                use gaanim_math::EasingCurve;
+                let curve = match style {
+                    Appearance::Pop => EasingCurve::Back,
+                    Appearance::Bounce => EasingCurve::Bounce,
+                    _ => EasingCurve::Cubic,
+                };
+                if *exit {
+                    RateFunc::EaseIn(curve)
+                } else {
+                    RateFunc::EaseOut(curve)
+                }
+            }
             Self::CameraFollow { .. }
             | Self::CameraFollowEndpoint { .. }
             | Self::CameraShake { .. }

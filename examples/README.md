@@ -85,7 +85,7 @@ Typography, code blocks, Typst layouts and animated text.
 | [Code blocks](text/code_blocks.py) | Code panels in several languages, with highlighting off, a .tmTheme, theme color options, another monospaced font and different sizes. |
 | [Code edits](text/code_edits.py) | A code panel edited token by token, then lines dimmed with select and a word tinted with highlight. |
 | [Text writing](text/text_writing.py) | write() by grapheme, word, line and part, in every order and stagger, and the chalk brush with its seed and roughness. |
-| [Text reveals](text/text_reveals.py) | Masked slide, fade, scale and blur reveals by unit, blur-in and tracking, selection reveals, and the matching conceal and unwrite exits. |
+| [Text reveals](text/text_reveals.py) | Fourteen reveal and conceal styles by text unit, seeded order, blur, tracking and selection reveals. |
 | [Text animator](text/text_animator.py) | The text range animator: every selector shape, unit order, animated channel, unit type and sweep range. |
 | [Typewriter](text/typewriter.py) | Typewriter speed, jitter, cursors, blinking and kept cursor, then backspace and retype edits of a terminal command. |
 | [Scramble](text/scramble.py) | Scramble decoding with every charset, reveal delay, speed and seed, and scramble_to into new text. |
@@ -132,7 +132,7 @@ Easing, keyframes, timing, motion paths and procedural motion.
 | Example | Description |
 | --- | --- |
 | [Easings](animation/easings.py) | Every Easing preset, curve family, overshoot mode, spring and shaping factory, racing side by side. |
-| [Entrances exits](animation/entrances_exits.py) | Every built-in entrance and exit: fades from each direction, stroke drawing, growth from a center, point or edge, and the exits that hide a drawable. |
+| [Entrances exits](animation/entrances_exits.py) | Paired slides, flights, wipes, blur, zoom, pop, bounce and spin, plus fades, stroke drawing and growth from a center, point or edge. |
 | [Properties](animation/properties.py) | Every property target of drawable.animate: position, transforms, style, polygon points and custom animations computed by your own function. |
 | [Keyframes](animation/keyframes.py) | Keyframes on every channel, an easing per segment between stops, and linear versus Catmull-Rom paths through the stops. |
 | [Timing](animation/timing.py) | Repeats and loops, parallel, sequence and stagger, reshaping a composition's time, and staggered waves and distributed values from every origin. |

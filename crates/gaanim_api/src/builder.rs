@@ -33,6 +33,7 @@ use typst_syntax::ast::{
 };
 use typst_syntax::{SyntaxNode, parse_math};
 
+mod appearance;
 /// Marker-style highlighter behind text selections (AN-02).
 pub mod text_marker;
 
@@ -1171,6 +1172,7 @@ pub struct SceneBuilder<'w, 's, 'a> {
     pub(crate) emphasis_contrast: Color,
     /// Width of the outline `write` draws, Manim's for the frame's height.
     pub(crate) draw_outline_width: f64,
+    pub(crate) scene_frame: Bounds3D,
     /// Typst source that Typst documents start with: the theme's colors.
     pub(crate) typst_theme: String,
     /// The `look_at`s each compiled object follows: a compiled object or a
@@ -1559,6 +1561,7 @@ impl<'w, 's, 'a> SceneBuilder<'w, 's, 'a> {
             readout_reserves: HashMap::new(),
             emphasis_color: DEFAULT_EMPHASIS_COLOR,
             draw_outline_width: 9.0 * WRITE_OUTLINE_PER_FRAME_HEIGHT,
+            scene_frame: crate::canvas::SceneFrame::WIDESCREEN.bounds(),
             typst_theme: String::new(),
             emphasis_contrast: DEFAULT_EMPHASIS_CONTRAST,
             look_ats: HashMap::new(),
@@ -2110,6 +2113,7 @@ impl<'w, 's, 'a> SceneBuilder<'w, 's, 'a> {
             readout_reserves: HashMap::new(),
             emphasis_color: DEFAULT_EMPHASIS_COLOR,
             draw_outline_width: 9.0 * WRITE_OUTLINE_PER_FRAME_HEIGHT,
+            scene_frame: crate::canvas::SceneFrame::WIDESCREEN.bounds(),
             typst_theme: String::new(),
             emphasis_contrast: DEFAULT_EMPHASIS_CONTRAST,
             look_ats: HashMap::new(),
@@ -2358,6 +2362,13 @@ impl<'w, 's, 'a> SceneBuilder<'w, 's, 'a> {
             | AnimationType::CameraDollyZoom { .. }
             | AnimationType::CameraDepthOfField { .. }
             | AnimationType::CameraLensShift { .. } => "Camera",
+            AnimationType::Appearance { exit, .. } => {
+                if *exit {
+                    "Exit"
+                } else {
+                    "Entrance"
+                }
+            }
             AnimationType::TextMotion(_) => "TextMotion",
             AnimationType::Properties { .. } => "Properties",
             AnimationType::Write { .. } => "Write",
@@ -4316,6 +4327,10 @@ impl<'w, 's, 'a> SceneBuilder<'w, 's, 'a> {
             self.play_draw_animation_internal(anim, track);
             return;
         }
+        if let AnimationType::Appearance { style, exit } = anim.anim_type {
+            self.play_appearance(anim, track, style, exit);
+            return;
+        }
         if matches!(anim.anim_type, AnimationType::SpinInFromNothing) {
             self.play_spin_in_from_nothing_internal(anim, track);
             return;
@@ -4577,6 +4592,9 @@ impl<'w, 's, 'a> SceneBuilder<'w, 's, 'a> {
                     self.commands.entity(state.entity).insert(Opacity(from));
                 }
                 PropertyLensSpec::Opacity { from, to }
+            }
+            AnimationType::Appearance { .. } => {
+                unreachable!("appearance presets expand into multiple clips")
             }
             AnimationType::FadeInFrom { .. } => {
                 unreachable!("FadeInFrom expands into fade and translation clips")

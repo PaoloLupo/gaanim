@@ -13,6 +13,7 @@ use crate::pystyle::PyStrokeStyle;
 use crate::updater::PyUpdater;
 use crate::visualization::extract_scalar_source_for_drawable;
 use gaanim_animation::{PropertyChannel, PropertySources, ScalarSource};
+use gaanim_api::anim::Appearance;
 
 /// Parse the `align` of `stroke(...)`: `inside`, `center`, or `outside`.
 pub(crate) fn parse_stroke_align(value: &str) -> PyResult<gaanim_api::canvas::StrokeAlign> {
@@ -290,6 +291,39 @@ impl PyCanvasAnim {
         } else {
             Ok(())
         }
+    }
+
+    pub(crate) fn appearance(&self, name: &str, style: Appearance, exit: bool) -> PyResult<Self> {
+        self.require_native_animation()?;
+        if self.inner.property_target_is_text_selection() {
+            return Err(PyTypeError::new_err(format!(
+                "{name}() requires a Drawable animation proxy"
+            )));
+        }
+        self.require_effect_slot(name)?;
+        if !matches!(style, Appearance::Blur(_) | Appearance::Wipe(_)) {
+            self.require_transformable()?;
+        }
+        Ok(Self {
+            inner: self.inner.clone().appearance(style, exit),
+        })
+    }
+
+    fn directional(
+        &self,
+        name: &str,
+        direction: &PyDirection,
+        distance: f64,
+        build: fn(gaanim_core::glam::DVec3) -> Appearance,
+        exit: bool,
+    ) -> PyResult<Self> {
+        let vector = direction.0.to_vector().truncate().normalize_or_zero();
+        if vector == gaanim_core::glam::DVec2::ZERO || !distance.is_finite() || distance < 0.0 {
+            return Err(PyValueError::new_err(
+                "expected a non-zero direction and a finite non-negative distance",
+            ));
+        }
+        self.appearance(name, build((vector * distance).extend(0.0)), exit)
     }
 
     /// An effect replaces the proxy's animation, so it needs a proxy without
@@ -1312,6 +1346,96 @@ impl PyCanvasAnim {
         })
     }
 
+    #[pyo3(signature = (direction, distance=0.48))]
+    fn fade_out_to(&self, direction: &PyDirection, distance: f64) -> PyResult<Self> {
+        self.directional(
+            "fade_out_to",
+            direction,
+            distance,
+            Appearance::FadeShift,
+            true,
+        )
+    }
+    #[pyo3(signature = (direction, distance=0.48))]
+    fn slide_in(&self, direction: &PyDirection, distance: f64) -> PyResult<Self> {
+        self.directional("slide_in", direction, distance, Appearance::Slide, false)
+    }
+    #[pyo3(signature = (direction, distance=0.48))]
+    fn slide_out(&self, direction: &PyDirection, distance: f64) -> PyResult<Self> {
+        self.directional("slide_out", direction, distance, Appearance::Slide, true)
+    }
+    fn fly_in(&self, direction: &PyDirection) -> PyResult<Self> {
+        self.directional("fly_in", direction, 1.0, Appearance::Fly, false)
+    }
+    fn fly_out(&self, direction: &PyDirection) -> PyResult<Self> {
+        self.directional("fly_out", direction, 1.0, Appearance::Fly, true)
+    }
+    fn shrink_to_edge(&self, direction: &PyDirection) -> PyResult<Self> {
+        self.directional(
+            "shrink_to_edge",
+            direction,
+            1.0,
+            Appearance::ShrinkEdge,
+            true,
+        )
+    }
+    #[pyo3(signature = (direction=None))]
+    fn wipe_in(&self, direction: Option<PyDirection>) -> PyResult<Self> {
+        self.directional(
+            "wipe_in",
+            &direction.unwrap_or(PyDirection(gaanim_layout::Direction::Right)),
+            1.0,
+            Appearance::Wipe,
+            false,
+        )
+    }
+    #[pyo3(signature = (direction=None))]
+    fn wipe_out(&self, direction: Option<PyDirection>) -> PyResult<Self> {
+        self.directional(
+            "wipe_out",
+            &direction.unwrap_or(PyDirection(gaanim_layout::Direction::Right)),
+            1.0,
+            Appearance::Wipe,
+            true,
+        )
+    }
+    fn zoom_in(&self) -> PyResult<Self> {
+        self.appearance("zoom_in", Appearance::Zoom, false)
+    }
+    fn zoom_out(&self) -> PyResult<Self> {
+        self.appearance("zoom_out", Appearance::Zoom, true)
+    }
+    fn pop_in(&self) -> PyResult<Self> {
+        self.appearance("pop_in", Appearance::Pop, false)
+    }
+    fn pop_out(&self) -> PyResult<Self> {
+        self.appearance("pop_out", Appearance::Pop, true)
+    }
+    fn bounce_in(&self) -> PyResult<Self> {
+        self.appearance("bounce_in", Appearance::Bounce, false)
+    }
+    fn bounce_out(&self) -> PyResult<Self> {
+        self.appearance("bounce_out", Appearance::Bounce, true)
+    }
+    fn spin_in(&self) -> PyResult<Self> {
+        self.appearance("spin_in", Appearance::Spin, false)
+    }
+    fn spin_out(&self) -> PyResult<Self> {
+        self.appearance("spin_out", Appearance::Spin, true)
+    }
+    fn shrink_to_point(&self, x: f64, y: f64) -> PyResult<Self> {
+        if !x.is_finite() || !y.is_finite() {
+            return Err(PyValueError::new_err(
+                "the point coordinates must be finite",
+            ));
+        }
+        self.appearance(
+            "shrink_to_point",
+            Appearance::ShrinkPoint(gaanim_core::glam::DVec3::new(x, y, 0.0)),
+            true,
+        )
+    }
+
     fn shrink_to_center(&self) -> PyResult<Self> {
         crate::custom::ensure_authoring_allowed()?;
         self.require_native_animation()?;
@@ -1633,13 +1757,15 @@ impl PyCanvasAnim {
 
     /// On a Text proxy, reveal unit by unit (TX-01); on a text selection,
     /// reveal the selected glyphs with `style` "fade", "wipe" or "from_below".
-    #[pyo3(signature = (style=None, *, by=None, mask=None, stagger=None))]
+    #[pyo3(signature = (style=None, *, by=None, mask=None, stagger=None, order=None, seed=None))]
     pub(crate) fn reveal(
         &self,
         style: Option<&str>,
         by: Option<&str>,
         mask: Option<bool>,
         stagger: Option<f64>,
+        order: Option<&str>,
+        seed: Option<u64>,
     ) -> PyResult<Self> {
         use gaanim_api::canvas::FragmentRevealStyle;
         crate::custom::ensure_authoring_allowed()?;
@@ -1656,11 +1782,14 @@ impl PyCanvasAnim {
                 by.unwrap_or("line"),
                 mask.unwrap_or(true),
                 stagger.unwrap_or(0.06),
+                order.unwrap_or("forward"),
+                seed.unwrap_or(0),
             );
         }
-        if by.is_some() || mask.is_some() || stagger.is_some() {
+        if by.is_some() || mask.is_some() || stagger.is_some() || order.is_some() || seed.is_some()
+        {
             return Err(PyTypeError::new_err(
-                "by, mask, and stagger apply to whole-Text reveals, not to text selections",
+                "by, mask, stagger, order and seed apply to whole-Text reveals, not to text selections",
             ));
         }
         let style = match style.unwrap_or("fade") {
@@ -2106,7 +2235,7 @@ mod tests {
         assert!(matches!(
             effect(
                 selection
-                    .reveal(Some("from_below"), None, None, None)
+                    .reveal(Some("from_below"), None, None, None, None, None)
                     .unwrap()
             ),
             TextSelectionEffect::RevealFromBelow
@@ -2123,6 +2252,8 @@ mod tests {
             Some("slide"),
             None,
             None,
+            None,
+            None,
             None
         )));
         assert!(error_is::<PyValueError>(
@@ -2134,6 +2265,8 @@ mod tests {
         };
         assert!(error_is::<PyTypeError>(circle.reveal(
             Some("fade"),
+            None,
+            None,
             None,
             None,
             None

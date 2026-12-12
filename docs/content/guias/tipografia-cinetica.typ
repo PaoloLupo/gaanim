@@ -75,6 +75,11 @@ editorial por excelencia: cada unidad entra escalonada. Los estilos:
   [*Estilo*], [*Cuándo usarlo*],
   [`"slide_up"`], [Titulares y citas: cada unidad sube desde detrás de una máscara recortada a su fila. Es el predeterminado.],
   [`"slide_down"`], [Lo mismo, cayendo desde arriba; combina con entradas desde el borde superior.],
+  [`"slide_left"`, `"slide_right"`], [Cada unidad cruza su propia máscara horizontal hacia la izquierda o la derecha.],
+  [`"pop"`, `"bounce"`], [La primera opción crece y se pasa un poco de tamaño. La segunda cae y rebota.],
+  [`"drop"`, `"scatter"`], [Las unidades caen desde arriba o llegan desde varias direcciones fijadas por la semilla.],
+  [`"rotate"`, `"flip"`], [Gira un cuarto de vuelta o despliega la altura de cada unidad para simular un volteo en 2D.],
+  [`"zoom"`], [Reduce cada unidad desde el 180 % de su tamaño hasta su tamaño de lectura.],
   [`"fade"`], [Texto largo o secundario, cuando el movimiento distraería.],
   [`"scale"`], [Palabras sueltas o etiquetas que "aparecen" con energía.],
   [`"blur"`], [Un tono suave y cinematográfico.],
@@ -84,6 +89,21 @@ La máscara es vectorial, así que el recorte funciona también al exportar a
 SVG. Con `mask=False` los deslizamientos recorren menos distancia y entran con
 un fundido. La duración cubre toda la cascada: si el `stagger` no cabe, se
 comprime. `conceal` es la salida simétrica.
+
+Con `order="center"` las unidades equidistantes del centro se mueven juntas.
+Prueba `"reverse"` para empezar por la última o `"random"` para mezclarlas.
+Usa la misma semilla en cada toma para repetir la dispersión.
+
+```python
+from gaanim import Scene
+
+scene = Scene()
+titulo = scene.text("Paso a paso", role="title")
+scene.play(titulo.animate.reveal("pop", by="grapheme", order="center", stagger=0.07))
+scene.wait(0.6)
+scene.play(titulo.animate.conceal("scatter", by="word", order="random", seed=7))
+scene.render()
+```
 
 ```python
 from gaanim import GOLD, WHITE, Scene

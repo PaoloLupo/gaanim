@@ -221,7 +221,14 @@ fn backward_seeks_keep_units_hidden_until_their_reveal() {
     use gaanim_timeline::snapshot::WorldSnapshot;
     use gaanim_timeline::timeline::Timeline;
 
-    for style in [TextRevealStyle::SlideUp, TextRevealStyle::Blur] {
+    for style in [
+        TextRevealStyle::SlideUp,
+        TextRevealStyle::SlideRight,
+        TextRevealStyle::Blur,
+        TextRevealStyle::Scatter,
+        TextRevealStyle::Flip,
+        TextRevealStyle::Pop,
+    ] {
         let mut canvas = super::super::SceneModel::new(640, 360);
         let text = canvas.text("uno dos");
         canvas.wait(1.0);
@@ -607,6 +614,48 @@ fn animator_rejects_non_text_targets() {
             .blur_in(0.3, TextRevealUnit::Grapheme, 0.02)
             .is_err()
     );
+}
+
+#[test]
+fn horizontal_masks_clear_the_entire_word_in_both_directions() {
+    for exit in [false, true] {
+        let mut canvas = super::super::SceneModel::new(640, 360);
+        let text = canvas.text("A verylongword");
+        let style = TextRevealStyle::SlideLeft;
+        let movement = if exit {
+            text.animate()
+                .text_conceal(TextRevealUnit::Word, style, true, 0.3)
+        } else {
+            text.animate()
+                .text_reveal(TextRevealUnit::Word, style, true, 0.3)
+        }
+        .unwrap()
+        .draw_order(DrawOrder::Reverse)
+        .duration(1.0);
+        canvas.play(vec![movement]);
+        let timeline = compiled(&canvas);
+        let mut moves: Vec<_> = timeline
+            .clips
+            .values()
+            .filter_map(|clip| {
+                let ClipPayload::Animation(spec) = &clip.payload else {
+                    return None;
+                };
+                let PropertyLensSpec::Translation { from, to } = &spec.lens else {
+                    return None;
+                };
+                Some((spec.target, (*to - *from).x, spec.rate_func.evaluate(0.15)))
+            })
+            .collect();
+        moves.sort_by_key(|m| m.0);
+        assert!(moves.len() > 2);
+        assert!(moves[1].1.abs() > moves[0].1.abs() * 3.0);
+        if exit {
+            assert!(moves[1].1 < 0.0 && moves[1].2 > moves[0].2);
+        } else {
+            assert!(moves[1].1 > 0.0 && moves[1].2 < moves[0].2);
+        }
+    }
 }
 
 #[test]

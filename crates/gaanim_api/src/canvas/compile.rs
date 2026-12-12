@@ -3079,6 +3079,7 @@ impl SceneModel {
         let mut checkpoint = None;
         // Raw bounds for the canvas background (visual, no margin).
         let raw_bounds = self.frame.bounds();
+        builder.scene_frame = raw_bounds;
         builder.draw_outline_width =
             raw_bounds.height() * crate::builder::WRITE_OUTLINE_PER_FRAME_HEIGHT;
         builder.typst_theme = self.typst_theme_prelude(
@@ -3934,13 +3935,9 @@ impl SceneModel {
                     Op::Play(anims) | Op::Launch(anims) => anims,
                     _ => &[],
                 };
-                anims.iter().filter_map(|anim| {
-                    matches!(
-                        anim.anim_type,
-                        AnimationType::FadeIn | AnimationType::FadeInFrom { .. }
-                    )
-                    .then_some(anim.target)
-                })
+                anims
+                    .iter()
+                    .filter_map(|anim| anim.anim_type.fades_in().then_some(anim.target))
             })
             .collect();
         let camera_entries: HashSet<ObjectId> =
@@ -4310,12 +4307,7 @@ impl SceneModel {
                     let time_maps = std::mem::take(&mut builder.pending_time_maps);
                     // A fade-in reveals its target first: it owns the root's
                     // opacity, which a move played with it would show at once.
-                    let fades_in = |anim: &&AnimationBuilder| {
-                        matches!(
-                            anim.anim_type,
-                            AnimationType::FadeIn | AnimationType::FadeInFrom { .. }
-                        )
-                    };
+                    let fades_in = |anim: &&AnimationBuilder| anim.anim_type.fades_in();
                     for anim in anims
                         .iter()
                         .filter(fades_in)
@@ -9201,10 +9193,7 @@ impl SceneModel {
         // Other animations need an instantaneous reveal so Create/Write/
         // movement animations can be used directly in scene.play as the entry
         // point.
-        if matches!(
-            &anim.anim_type,
-            AnimationType::FadeIn | AnimationType::FadeInFrom { .. }
-        ) {
+        if anim.anim_type.fades_in() {
             builder.schedule_show_descendants_at_except(
                 actual,
                 builder.current_time + anim.delay.max(0.0),
@@ -9287,13 +9276,9 @@ impl SceneModel {
     /// `index` and is its entry, i.e. the object is still waiting for it.
     fn fade_in_pending(ops: &[Op], index: usize, target: ObjectId) -> bool {
         let fades_in = |op: &Op| {
-            Self::played(op).iter().any(|anim| {
-                anim.target == target
-                    && matches!(
-                        anim.anim_type,
-                        AnimationType::FadeIn | AnimationType::FadeInFrom { .. }
-                    )
-            })
+            Self::played(op)
+                .iter()
+                .any(|anim| anim.target == target && anim.anim_type.fades_in())
         };
         !ops[..index].iter().any(fades_in) && Self::fade_in_is_entry(ops, index, target)
     }
@@ -9307,12 +9292,7 @@ impl SceneModel {
             .iter()
             .flat_map(Self::played)
             .find(|anim| anim.target == target && anim.anim_type.shows_target())
-            .is_some_and(|anim| {
-                matches!(
-                    anim.anim_type,
-                    AnimationType::FadeIn | AnimationType::FadeInFrom { .. }
-                )
-            })
+            .is_some_and(|anim| anim.anim_type.fades_in())
     }
 
     /// The animations `op` plays.
@@ -9352,6 +9332,7 @@ impl SceneModel {
             AnimationType::FadeOut
             | AnimationType::Unwrite { .. }
             | AnimationType::Uncreate { .. }
+            | AnimationType::Appearance { exit: true, .. }
             | AnimationType::ShrinkToCenter => false,
             AnimationType::FadeTo { to } => *to > 0.0,
             _ => true,

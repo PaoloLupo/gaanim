@@ -228,7 +228,7 @@ description = "write() by grapheme, word, line and part, in every order and stag
 
 [[example]]
 path = "text/text_reveals.py"
-description = "Masked slide, fade, scale and blur reveals by unit, blur-in and tracking, selection reveals, and the matching conceal and unwrite exits."
+description = "Fourteen reveal and conceal styles by text unit, seeded order, blur, tracking and selection reveals."
 
 [[example]]
 path = "text/text_animator.py"
@@ -334,7 +334,7 @@ description = "Every Easing preset, curve family, overshoot mode, spring and sha
 
 [[example]]
 path = "animation/entrances_exits.py"
-description = "Every built-in entrance and exit: fades from each direction, stroke drawing, growth from a center, point or edge, and the exits that hide a drawable."
+description = "Paired slides, flights, wipes, blur, zoom, pop, bounce and spin, plus fades, stroke drawing and growth from a center, point or edge."
 
 [[example]]
 path = "animation/properties.py"

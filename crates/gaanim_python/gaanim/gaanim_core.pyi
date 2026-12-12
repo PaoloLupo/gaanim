@@ -2164,6 +2164,57 @@ class Anim:
         """
         ...
     def fade_in_from(self, direction: Direction, distance: float = 0.48) -> Anim: ...
+    def fade_out_to(self, direction: Direction, distance: float = 0.48) -> Anim:
+        """Fade away toward the given side over distance scene units. A zero direction or negative or non-finite distance raises ValueError."""
+        ...
+    def slide_in(self, direction: Direction, distance: float = 0.48) -> Anim:
+        """Slide from this side over distance scene units at the resting opacity. A zero direction or negative or non-finite distance raises ValueError."""
+        ...
+    def slide_out(self, direction: Direction, distance: float = 0.48) -> Anim:
+        """Slide toward this side at the resting opacity, then hide. A zero direction or negative or non-finite distance raises ValueError."""
+        ...
+    def fly_in(self, direction: Direction) -> Anim:
+        """Enter from just outside the scene frame on this side. A zero direction raises ValueError."""
+        ...
+    def fly_out(self, direction: Direction) -> Anim:
+        """Travel beyond this side of the scene frame and stay hidden. A zero direction raises ValueError."""
+        ...
+    def shrink_to_edge(self, direction: Direction) -> Anim:
+        """Shrink to the indicated edge or corner of the current bounds. A zero direction raises ValueError."""
+        ...
+    def shrink_to_point(self, x: float, y: float) -> Anim:
+        """Shrink to the fixed scene point (x, y). Non-finite coordinates raise ValueError."""
+        ...
+    def wipe_in(self, direction: Optional[Direction] = None) -> Anim:
+        """Reveal behind a straight edge moving right by default. Replaces clipping. A zero direction raises ValueError."""
+        ...
+    def wipe_out(self, direction: Optional[Direction] = None) -> Anim:
+        """Hide behind a straight edge moving right by default. Replaces clipping. A zero direction raises ValueError."""
+        ...
+    def zoom_in(self) -> Anim:
+        """Grow from 60% of the resting size while fading in."""
+        ...
+    def zoom_out(self) -> Anim:
+        """Shrink to 60% of the resting size while fading away."""
+        ...
+    def pop_in(self) -> Anim:
+        """Grow from zero with a small overshoot around the bounds center."""
+        ...
+    def pop_out(self) -> Anim:
+        """Expand slightly, then shrink away around the bounds center."""
+        ...
+    def bounce_in(self) -> Anim:
+        """Grow from zero with a bouncing scale around the bounds center."""
+        ...
+    def bounce_out(self) -> Anim:
+        """Bounce in scale, then shrink to zero and hide."""
+        ...
+    def spin_in(self) -> Anim:
+        """Grow from zero over one counterclockwise turn about the pivot."""
+        ...
+    def spin_out(self) -> Anim:
+        """Shrink away over one counterclockwise turn about the pivot."""
+        ...
     def fade_out(self) -> Anim:
         """Select the drawable fade-out effect; scheduling occurs in ``Scene.play``."""
         ...
@@ -2646,28 +2697,34 @@ class Anim:
         ...
     def reveal(
         self,
-        style: Optional[Literal["slide_up", "slide_down", "fade", "scale", "blur"]] = None,
+        style: Optional[Literal["slide_up", "slide_down", "slide_left", "slide_right", "fade", "scale", "blur", "pop", "bounce", "rotate", "flip", "drop", "scatter", "zoom"]] = None,
         *,
         by: Literal["grapheme", "word", "line", "part"] = "line",
         mask: bool = True,
         stagger: float = 0.06,
+        order: Literal["forward", "reverse", "center", "random"] = "forward",
+        seed: int = 0,
     ) -> Anim:
         """Reveal a Text unit by unit, ``stagger`` seconds apart.
 
         ``style`` defaults to ``"slide_up"``: each unit rises one row height
         from behind a vector mask clipped to its row, so it works in SVG
         export too. ``"slide_down"`` falls from above; with ``mask=False``
-        slides travel less and fade in instead of hiding behind the mask.
-        ``"fade"``, ``"scale"`` and ``"blur"`` ignore ``mask``. Units are
+        slides fade in over a short distance. Horizontal slides cross the
+        width of each unit. Other styles ignore mask. Pop overshoots,
+        bounce and drop fall from above, flip unfolds vertically in 2D,
+        rotate turns a quarter turn, zoom shrinks from 180% and scatter
+        uses seeded directions. Order starts at the first, last, middle
+        or a seeded random unit. Unknown orders raise ValueError. Units are
         graphemes, words, explicit lines (``text.lines``) or semantic parts.
-        ``easing`` eases each unit (ease-out cubic by default) and the
+        ``easing`` replaces the default curve for each unit and the
         duration covers the whole cascade; a stagger that does not fit is
         compressed. Glyphs hold their hidden state until the reveal starts,
         as with ``fade_in``. Seeks are exact.
 
         On a text selection (``text["x"].animate``) this is the selection
         reveal: ``style`` is ``"fade"`` (default), ``"wipe"`` or
-        ``"from_below"`` and ``by``/``mask``/``stagger`` raise ``TypeError``.
+        ``"from_below"`` and ``by``/``mask``/``stagger``/``order``/``seed`` raise ``TypeError``.
         Non-Text drawables raise ``TypeError``; unknown styles or units raise
         ``ValueError``.
 
@@ -2678,20 +2735,23 @@ class Anim:
         ...
     def conceal(
         self,
-        style: Literal["slide_up", "slide_down", "fade", "scale", "blur"] = "slide_up",
+        style: Literal["slide_up", "slide_down", "slide_left", "slide_right", "fade", "scale", "blur", "pop", "bounce", "rotate", "flip", "drop", "scatter", "zoom"] = "slide_up",
         *,
         by: Literal["grapheme", "word", "line", "part"] = "line",
         mask: bool = True,
         stagger: float = 0.06,
+        order: Literal["forward", "reverse", "center", "random"] = "forward",
+        seed: int = 0,
     ) -> Anim:
-        """Exit matching ``reveal``: units leave one by one, first unit first, and stay hidden.
+        """Exit matching ``reveal``: units leave in the chosen order and stay hidden.
 
-        Units leave in reading order, ``stagger`` seconds apart, starting
+        Units leave in the requested order (reading order by default),
+        ``stagger`` seconds apart, starting
         from rest. Slides keep the reveal's direction of motion:
         ``"slide_up"`` exits upward out of each row mask and
-        ``"slide_down"`` downward; ``"fade"``, ``"scale"`` and ``"blur"``
-        go back to their hidden state. Units accelerate out (ease-in cubic
-        by default; ``easing`` replaces it). Raises the same errors as
+        ``"slide_down"`` downward, and horizontal slides continue left or
+        right. Pop and bounce reverse their easing. Seed fixes the random
+        order and scatter directions. Raises the same errors as
         ``reveal``.
 
         Example:
@@ -2702,19 +2762,28 @@ class Anim:
         self,
         sigma: float = 0.3,
         *,
-        by: Literal["grapheme", "word", "line", "part"] = "grapheme",
-        stagger: float = 0.02,
+        by: Optional[Literal["grapheme", "word", "line", "part"]] = None,
+        stagger: Optional[float] = None,
     ) -> Anim:
-        """Bring a Text in unit by unit from a transparent Gaussian blur.
+        """Fade in from Gaussian blur. Sigma is in scene units.
 
-        ``sigma`` is the starting blur in scene units (the same effect as
-        ``blur``) and ``stagger`` the delay in seconds between units; each
-        unit clears its blur and fades in with an ease-out. Glyphs hold the
-        blurred, transparent state until the animation starts. Non-Text drawables raise ``TypeError``; a negative
-        ``sigma`` or ``stagger`` raises ``ValueError``.
+        Text defaults to graphemes 0.02 seconds apart. Other drawables
+        animate as a whole and reject by or stagger with TypeError.
+        Negative or non-finite sigma or stagger raises ValueError.
+        """
+        ...
+    def blur_out(
+        self,
+        sigma: float = 0.3,
+        *,
+        by: Optional[Literal["grapheme", "word", "line", "part"]] = None,
+        stagger: Optional[float] = None,
+    ) -> Anim:
+        """Fade out into Gaussian blur. Sigma is in scene units.
 
-        Example:
-            scene.play(title.animate.blur_in(sigma=0.3, by="grapheme", stagger=0.02))
+        Text defaults to graphemes 0.02 seconds apart. Other drawables
+        animate as a whole and reject by or stagger with TypeError.
+        Negative or non-finite sigma or stagger raises ValueError.
         """
         ...
     def tracking(self, value: float) -> Anim:

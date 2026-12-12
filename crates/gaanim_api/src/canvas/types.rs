@@ -2613,6 +2613,12 @@ impl Anim {
         })
     }
 
+    /// Play a preset from its hidden pose to rest, or out to that pose.
+    /// The exit restores the resting transform behind zero opacity.
+    pub fn appearance(self, style: crate::anim::Appearance, exit: bool) -> Self {
+        self.effect(AnimationType::Appearance { style, exit })
+    }
+
     pub fn fade_out(self) -> Self {
         self.effect(AnimationType::FadeOut)
     }

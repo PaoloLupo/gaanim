@@ -490,6 +490,161 @@ scene.render()
 ```
 ]
 
+Coloca primero el texto, figura o grupo en su posición de reposo.
+Las siguientes entradas lo mantienen oculto hasta el inicio. Tras la salida
+queda oculto y conserva su posición de reposo para volver a entrar.
+Con `slide_in` indicas el lado de origen y con `slide_out` el destino.
+Usa `fly_in` y `fly_out` para cruzar el marco sin calcular la distancia.
+
+```python
+from gaanim import Direction, Scene
+
+scene = Scene()
+titulo = scene.text("Una vuelta más", role="title")
+scene.play(titulo.animate.fly_in(Direction.LEFT).duration(0.7))
+scene.wait(0.5)
+scene.play(titulo.animate.wipe_out(Direction.RIGHT).duration(0.5))
+scene.play(titulo.animate.pop_in().duration(0.6))
+scene.wait(0.5)
+scene.render()
+```
+
+#api-entry(
+  name: "Anim.fade_out_to",
+  kind: "method",
+  signature: "fade_out_to(direction, distance=0.48) -> Anim",
+  returns: (type: "Anim", desc: [Se desvanece mientras avanza hacia el lado indicado. Es la salida correspondiente a `fade_in_from`. Admite diagonales. Una dirección nula lanza `ValueError`. La distancia se mide en unidades de escena y debe ser finita y no negativa.]),
+  none,
+)
+
+#api-entry(
+  name: "Anim.slide_in",
+  kind: "method",
+  signature: "slide_in(direction, distance=0.48) -> Anim",
+  returns: (type: "Anim", desc: [Entra desde el lado indicado y llega a su posición con opacidad constante. Admite diagonales. Una dirección nula lanza `ValueError`. La distancia se mide en unidades de escena y debe ser finita y no negativa.]),
+  none,
+)
+
+#api-entry(
+  name: "Anim.slide_out",
+  kind: "method",
+  signature: "slide_out(direction, distance=0.48) -> Anim",
+  returns: (type: "Anim", desc: [Se desplaza hacia el lado indicado con opacidad constante y se oculta al terminar. Admite diagonales. Una dirección nula lanza `ValueError`. La distancia se mide en unidades de escena y debe ser finita y no negativa.]),
+  none,
+)
+
+#api-entry(
+  name: "Anim.fly_in",
+  kind: "method",
+  signature: "fly_in(direction) -> Anim",
+  returns: (type: "Anim", desc: [Entra desde fuera del marco de la escena. Calcula el recorrido a partir de la caja del objeto y el tamaño del marco, sin seguir los movimientos de cámara. Admite diagonales. Una dirección nula lanza `ValueError`.]),
+  none,
+)
+
+#api-entry(
+  name: "Anim.fly_out",
+  kind: "method",
+  signature: "fly_out(direction) -> Anim",
+  returns: (type: "Anim", desc: [Sale por el lado indicado hasta que la caja del objeto rebasa el marco de la escena. Admite diagonales. Una dirección nula lanza `ValueError`.]),
+  none,
+)
+
+#api-entry(
+  name: "Anim.zoom_in",
+  kind: "method",
+  signature: "zoom_in() -> Anim",
+  returns: (type: "Anim", desc: [Aparece mientras crece del 60 % al 100 % de su tamaño alrededor del centro de su caja.]),
+  none,
+)
+
+#api-entry(
+  name: "Anim.zoom_out",
+  kind: "method",
+  signature: "zoom_out() -> Anim",
+  returns: (type: "Anim", desc: [Reduce su tamaño al 60 % y se desvanece.]),
+  none,
+)
+
+#api-entry(
+  name: "Anim.pop_in",
+  kind: "method",
+  signature: "pop_in() -> Anim",
+  returns: (type: "Anim", desc: [Crece desde cero, sobrepasa brevemente su tamaño final y vuelve a él.]),
+  none,
+)
+
+#api-entry(
+  name: "Anim.pop_out",
+  kind: "method",
+  signature: "pop_out() -> Anim",
+  returns: (type: "Anim", desc: [Se agranda ligeramente antes de contraerse hasta desaparecer.]),
+  none,
+)
+
+#api-entry(
+  name: "Anim.bounce_in",
+  kind: "method",
+  signature: "bounce_in() -> Anim",
+  returns: (type: "Anim", desc: [Crece desde cero con varios rebotes de escala cada vez más pequeños.]),
+  none,
+)
+
+#api-entry(
+  name: "Anim.bounce_out",
+  kind: "method",
+  signature: "bounce_out() -> Anim",
+  returns: (type: "Anim", desc: [Rebota en escala y se contrae hasta quedar oculto.]),
+  none,
+)
+
+#api-entry(
+  name: "Anim.spin_in",
+  kind: "method",
+  signature: "spin_in() -> Anim",
+  returns: (type: "Anim", desc: [Crece desde cero mientras da una vuelta completa en sentido antihorario alrededor de su pivote.]),
+  none,
+)
+
+#api-entry(
+  name: "Anim.spin_out",
+  kind: "method",
+  signature: "spin_out() -> Anim",
+  returns: (type: "Anim", desc: [Gira una vuelta en sentido antihorario alrededor de su pivote mientras se contrae.]),
+  none,
+)
+
+#api-entry(
+  name: "Anim.shrink_to_edge",
+  kind: "method",
+  signature: "shrink_to_edge(direction) -> Anim",
+  returns: (type: "Anim", desc: [Se contrae hasta el punto medio del borde elegido o hasta la esquina si la dirección es diagonal. Admite diagonales. Una dirección nula lanza `ValueError`.]),
+  none,
+)
+
+#api-entry(
+  name: "Anim.shrink_to_point",
+  kind: "method",
+  signature: "shrink_to_point(x, y) -> Anim",
+  returns: (type: "Anim", desc: [Se contrae hacia el punto fijo de la escena. Las coordenadas no finitas lanzan `ValueError`.]),
+  none,
+)
+
+#api-entry(
+  name: "Anim.wipe_in",
+  kind: "method",
+  signature: "wipe_in(direction=None) -> Anim",
+  returns: (type: "Anim", desc: [Un borde recto descubre el objeto. Con `Direction.RIGHT`, la opción predeterminada, se ve primero el lado izquierdo. Sustituye el recorte del objeto. Admite diagonales. Una dirección nula lanza `ValueError`.]),
+  none,
+)
+
+#api-entry(
+  name: "Anim.wipe_out",
+  kind: "method",
+  signature: "wipe_out(direction=None) -> Anim",
+  returns: (type: "Anim", desc: [Un borde recto oculta el objeto. Con `Direction.RIGHT`, la opción predeterminada, desaparece primero el lado izquierdo. Sustituye el recorte del objeto. Admite diagonales. Una dirección nula lanza `ValueError`.]),
+  none,
+)
+
 #api-entry(
   name: "Anim.write",
   kind: "method",
@@ -1055,13 +1210,15 @@ scene.render()
   name: "Anim.reveal",
   kind: "method",
   params: (
-    (name: "style", type: "\"slide_up\" | \"slide_down\" | \"fade\" | \"scale\" | \"blur\" | None", default: "None", desc: [Estilo de entrada; `None` es `"slide_up"`.]),
+    (name: "style", type: "str | None", default: "None", desc: [`"slide_up"` por defecto. También `"slide_down"`, `"slide_left"`, `"slide_right"`, `"fade"`, `"scale"`, `"blur"`, `"pop"`, `"bounce"`, `"rotate"`, `"flip"`, `"drop"`, `"scatter"` y `"zoom"`.]),
     (name: "by", type: "\"grapheme\" | \"word\" | \"line\" | \"part\"", default: "\"line\"", desc: [Unidad que entra de una vez.]),
     (name: "mask", type: "bool", default: "True", desc: [Los estilos de deslizamiento salen de detrás de una máscara vectorial recortada a su fila.]),
     (name: "stagger", type: "float", default: "0.06", desc: [Segundos entre unidades.]),
+    (name: "order", type: "str", default: "\"forward\"", desc: [`"forward"` sigue la lectura, `"reverse"` la invierte, `"center"` parte del centro y `"random"` mezcla las unidades.]),
+    (name: "seed", type: "int", default: "0", desc: [Semilla no negativa para el orden aleatorio y las direcciones de `"scatter"`.]),
   ),
   returns: (type: "Anim", desc: [Revelado unidad a unidad.]),
-  desc: [Con `"slide_up"` cada unidad sube una altura de fila desde detrás de su máscara, así que también funciona en la exportación SVG. Sin máscara, los deslizamientos recorren menos y aparecen por opacidad. `.easing(...)` suaviza cada unidad (cúbica de salida por defecto) y la duración cubre toda la cascada. Ver #link("/referencia/text/")[Texto] para la versión sobre selecciones.],
+  desc: [Con `"slide_up"` cada unidad sube una altura de fila desde detrás de su máscara, así que también funciona en la exportación SVG. Sin máscara, los deslizamientos recorren menos y aparecen por opacidad. Los deslizamientos horizontales recorren el ancho de cada unidad. `.easing(...)` sustituye la curva de cada unidad y la duración cubre toda la cascada. Un estilo, unidad u orden desconocido o un desfase negativo o no finito lanza `ValueError`. Ver #link("/referencia/text/")[Texto] para la versión sobre selecciones.],
 )[
 ```python
 >>>from gaanim import *
@@ -1075,30 +1232,37 @@ scene.play(title.animate.conceal(by="line", style="slide_up"))
 #api-entry(
   name: "Anim.conceal",
   kind: "method",
-  params: ((name: "style, by, mask, stagger", type: "", default: "\"slide_up\", \"line\", True, 0.06", desc: [Como en `reveal`.]),),
+  signature: "conceal(style=\"slide_up\", *, by=\"line\", mask=True, stagger=0.06, order=\"forward\", seed=0) -> Anim",
   returns: (type: "Anim", desc: [Salida unidad a unidad.]),
-  desc: [La salida que corresponde a `reveal`: las unidades se van en orden de lectura desde el reposo y quedan ocultas. Los deslizamientos conservan la dirección del revelado. Aceleran al salir (cúbica de entrada por defecto).],
+  desc: [Admite los estilos, el orden y la semilla de `reveal`. Los deslizamientos mantienen la dirección del movimiento. Las unidades salen en orden de lectura salvo que elijas otro y quedan ocultas.],
   none,
 )
 
 #api-entry(
   name: "Anim.blur_in",
   kind: "method",
-  params: (
-    (name: "sigma", type: "float", default: "0.3", desc: [Desenfoque inicial en unidades de escena.]),
-    (name: "by", type: "\"grapheme\" | \"word\" | \"line\" | \"part\"", default: "\"grapheme\"", desc: [Unidad que entra de una vez.]),
-    (name: "stagger", type: "float", default: "0.02", desc: [Segundos entre unidades.]),
-  ),
-  returns: (type: "Anim", desc: [Entrada desde un desenfoque transparente.]),
-  desc: [Cada unidad pierde el desenfoque y aparece con una curva de salida. Un `sigma` o `stagger` negativo lanza `ValueError`.],
+  signature: "blur_in(sigma=0.3, *, by=None, stagger=None) -> Anim",
+  returns: (type: "Anim", desc: [Aparece y pasa del desenfoque gaussiano a la nitidez.]),
+  desc: [`sigma` mide el desenfoque en unidades de escena. Un texto entra por grafema con 0.02 s de desfase por defecto. Admite las unidades de `reveal`. Una figura o grupo entra entero y pasarle `by` o `stagger` lanza `TypeError`. Un `sigma` o `stagger` negativo o no finito lanza `ValueError`.],
 )[
 ```python
 >>>from gaanim import *
 >>>scene = Scene(frame=(16, 9))
 title = scene.text("Enfoque", role="title")
 scene.play(title.animate.blur_in(sigma=0.3, by="grapheme", stagger=0.02))
+scene.wait(0.5)
+scene.play(title.animate.blur_out(by="word"))
 ```
 ]
+
+#api-entry(
+  name: "Anim.blur_out",
+  kind: "method",
+  signature: "blur_out(sigma=0.3, *, by=None, stagger=None) -> Anim",
+  returns: (type: "Anim", desc: [Desenfoca el objeto mientras se desvanece.]),
+  desc: [Acepta los mismos argumentos y aplica la misma validación que `blur_in`. La figura o cada unidad de texto termina invisible.],
+  none,
+)
 
 #api-entry(
   name: "Anim.tracking",

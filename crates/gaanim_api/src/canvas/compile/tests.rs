@@ -8014,6 +8014,79 @@ fn opacity_of(world: &mut World, handle: &DrawableHandle) -> f32 {
 }
 
 #[test]
+fn appearance_presets_restore_pose_and_opacity_across_seeks() {
+    use crate::anim::Appearance;
+    for style in [
+        Appearance::Slide(DVec3::X),
+        Appearance::Fly(DVec3::NEG_X),
+        Appearance::Pop,
+        Appearance::Bounce,
+        Appearance::Spin,
+        Appearance::Zoom,
+        Appearance::Wipe(DVec3::Y),
+        Appearance::Blur(0.3),
+    ] {
+        let mut canvas = SceneModel::new(640, 360);
+        let card = canvas.rect(2.0, 1.0).move_to(2.0, 1.0).opacity(0.4);
+        canvas.wait(0.5);
+        canvas.play(vec![
+            card.animate()
+                .appearance(style, false)
+                .duration(1.0)
+                .delay(0.5),
+        ]);
+        canvas.wait(0.5);
+        canvas.play(vec![card.animate().appearance(style, true).duration(1.0)]);
+        canvas.wait(0.5);
+        canvas.play(vec![card.animate().fade_in().duration(0.5)]);
+        canvas.wait(0.5);
+        let (mut world, mut timeline) = compiled_world(&canvas);
+        for (time, opacity) in [
+            (0.75, 0.0),
+            (2.25, 0.4),
+            (3.75, 0.0),
+            (4.75, 0.4),
+            (0.75, 0.0),
+            (2.25, 0.4),
+        ] {
+            timeline.seek(&mut world, time);
+            assert!(
+                (opacity_of(&mut world, &card) - opacity).abs() < 1e-5,
+                "{style:?} at {time}"
+            );
+            if opacity > 0.0 {
+                let pose = transform_of(&mut world, &card);
+                assert!(
+                    pose.translation
+                        .abs_diff_eq(DVec3::new(2.0, 1.0, 0.0), 1e-6),
+                    "{style:?} at {time}: {pose:?}"
+                );
+                assert!(
+                    pose.scale.abs_diff_eq(DVec3::ONE, 1e-6),
+                    "{style:?} at {time}: {pose:?}"
+                );
+                assert!(
+                    world
+                        .query::<&gaanim_renderer::effects::ClipMask>()
+                        .iter(&world)
+                        .next()
+                        .is_none(),
+                    "{style:?} at {time}"
+                );
+                assert!(
+                    world
+                        .query::<&gaanim_renderer::effects::GaussianBlur>()
+                        .iter(&world)
+                        .next()
+                        .is_none(),
+                    "{style:?} at {time}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn entrances_show_the_opacity_an_object_was_declared_or_left_with() {
     let mut canvas = SceneModel::new(640, 360);
     let faint = canvas.rect(1.0, 1.0).opacity(0.3).hidden().unwrap();

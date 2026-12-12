@@ -1,7 +1,7 @@
 """Text reveals: masked slides, fades, scale and blur, by unit, plus blur-in, tracking and exits.
 
 ``reveal`` brings a text in unit by unit (graphemes, words, explicit lines or
-parts) with one of five styles, ``blur_in`` and ``tracking`` focus a title,
+parts) with one of fourteen styles, ``blur_in`` and ``tracking`` focus a title,
 a selection reveals one term of a text already on screen, and ``conceal`` and
 ``unwrite`` take text away. Each label is the call that animates the sample
 next to it.
@@ -105,6 +105,48 @@ table(
     + [("unwrite()", sample(), lambda text: text.animate.unwrite())],
     wait=0.4,
 )
+
+
+# Keep the same words for the entrance and exit so the two motions can
+# be compared. Both slides move in the direction named by the style.
+def motion_rows(styles):
+    """Reveal the samples together, hold, then conceal the same units."""
+    grid = scene.layout.zones(
+        Zones.grid(rows=len(styles), columns=["1fr", "1fr"], column_gap="48px", padding="page_padding")
+    )
+    incoming, outgoing = [], []
+    for index, style in enumerate(styles):
+        scene.text(f'reveal("{style}", by="word")', role="code").place(grid[2 * index], anchor="right")
+        text = sample().place(grid[2 * index + 1], anchor="center")
+        incoming.append(text.animate.reveal(style, by="word", stagger=0.14).duration(DURATION))
+        outgoing.append(text.animate.conceal(style, by="word", stagger=0.14).duration(DURATION))
+    scene.play(incoming)
+    scene.wait(HOLD)
+    scene.play(outgoing)
+    scene.wait(HOLD)
+
+
+scene.segment("movement")
+motion_rows(["slide_left", "slide_right", "drop", "bounce", "scatter"])
+
+scene.segment("transforms")
+motion_rows(["pop", "rotate", "flip", "zoom"])
+
+scene.segment("order")
+table([
+    (f'reveal("pop", by="grapheme", order="{order}")', scene.text(SHORT, size=SIZE),
+     lambda text, order=order: text.animate.reveal("pop", by="grapheme", order=order))
+    for order in ["forward", "reverse", "center", "random"]
+], columns=("3fr", "1fr"))
+
+scene.segment("departures")
+table([
+    ('conceal("rotate", by="grapheme", order="reverse")', scene.text(SHORT, size=SIZE),
+     lambda text: text.animate.conceal("rotate", by="grapheme", order="reverse")),
+    ('conceal("scatter", by="grapheme", order="random")', scene.text(SHORT, size=SIZE),
+     lambda text: text.animate.conceal("scatter", by="grapheme", order="random")),
+    ('blur_out(by="word")', scene.text(SHORT, size=SIZE), lambda text: text.animate.blur_out(by="word", stagger=0.18)),
+], columns=("3fr", "1fr"), wait=HOLD)
 
 STEP = DURATION + HOLD
 if snapshots := os.environ.get("GAANIM_SNAPSHOTS"):

@@ -2,12 +2,14 @@
 
 Each row plays one animation of ``drawable.animate`` and is labelled with the
 call. Entrances keep the drawable hidden until they start; exits leave it
-hidden when they end. One segment per family: fades, strokes, growth, exits.
+hidden when they end. The final segments pair entrances with their matching exits.
 """
 
 import os
 
 from gaanim import Direction, Scene, Zones
+
+LEFT, RIGHT = Direction.LEFT, Direction.RIGHT
 
 DURATION = 1.2
 HOLD = 0.5
@@ -121,6 +123,56 @@ table([
     ("unwrite()", word, lambda a: a.unwrite()),
     ("shrink_to_center()", card, lambda a: a.shrink_to_center()),
 ], hold_first=True)
+
+
+# The same object enters and leaves. Fly crosses the frame boundary;
+# slide uses a short travel distance and keeps the original opacity.
+def pair_grid(count):
+    return scene.layout.zones(
+        Zones.grid(rows=count, columns=["5fr", "2fr"], column_gap="48px", padding="page_padding")
+    )
+
+
+def pairs(entries):
+    """Play the two calls on each row, with a pause at the resting pose."""
+    grid = pair_grid(len(entries))
+    incoming, outgoing = [], []
+    for index, (label, make, enter, leave) in enumerate(entries):
+        scene.text(label, role="code").place(grid[2 * index], anchor="right")
+        item = make(grid[2 * index + 1])
+        incoming.append(enter(item.animate).duration(DURATION))
+        outgoing.append(leave(item.animate).duration(DURATION))
+    scene.play(incoming)
+    scene.wait(HOLD)
+    scene.play(outgoing)
+    scene.wait(HOLD)
+
+
+scene.segment("travel")
+pairs([
+    ("fade_in_from(LEFT) / fade_out_to(RIGHT)", card,
+     lambda a: a.fade_in_from(LEFT), lambda a: a.fade_out_to(RIGHT)),
+    ("slide_in(LEFT) / slide_out(RIGHT)", word,
+     lambda a: a.slide_in(LEFT), lambda a: a.slide_out(RIGHT)),
+    ("fly_in(RIGHT) / fly_out(RIGHT)", star,
+     lambda a: a.fly_in(RIGHT), lambda a: a.fly_out(RIGHT)),
+    ("wipe_in() / wipe_out()", word, lambda a: a.wipe_in(), lambda a: a.wipe_out()),
+    ("blur_in() / blur_out()", trio, lambda a: a.blur_in(), lambda a: a.blur_out()),
+])
+
+scene.segment("scale")
+px, py = pair_grid(6)[11].point("left")
+scene.geometry.dot(0.05).fill(rule).move_to(px, py)
+pairs([
+    ("zoom_in() / zoom_out()", word, lambda a: a.zoom_in(), lambda a: a.zoom_out()),
+    ("pop_in() / pop_out()", card, lambda a: a.pop_in(), lambda a: a.pop_out()),
+    ("bounce_in() / bounce_out()", trio, lambda a: a.bounce_in(), lambda a: a.bounce_out()),
+    ("spin_in() / spin_out()", star, lambda a: a.spin_in(), lambda a: a.spin_out()),
+    ("grow_from_edge(LEFT) / shrink_to_edge(LEFT)", card,
+     lambda a: a.grow_from_edge(LEFT), lambda a: a.shrink_to_edge(LEFT)),
+    ("grow_from_point(px, py) / shrink_to_point(px, py)", star,
+     lambda a: a.grow_from_point(px, py), lambda a: a.shrink_to_point(px, py)),
+])
 
 if snapshots := os.environ.get("GAANIM_SNAPSHOTS"):
     # Early, mid-way and settled in the three entrance segments, then the
