@@ -629,6 +629,107 @@ scene.render()
   none,
 )
 
+*Giros y escala elástica*
+
+Para girar una palabra como un solo cartel, usa `flip_in`. El eje `"y"` es
+vertical, así que primero ves el canto vertical del cartel y luego se abre
+a lo ancho. Con `"x"` se abre en altura. Para desplegar las letras por
+separado, usa `reveal("flip", by="grapheme")`.
+
+Elige el pivote en la caja del objeto con una dirección. Por ejemplo,
+`Direction.UP` fija el punto medio superior y `Direction.UP_LEFT` la
+esquina superior izquierda. Los ángulos se expresan en radianes. Un giro
+positivo va en sentido antihorario.
+
+```python
+from math import pi
+from gaanim import Direction, Scene
+
+scene = Scene()
+cartel = scene.text("Abierto", size=1.6)
+scene.play(cartel.animate.flip_in("y", pivot=Direction.LEFT).duration(0.8))
+scene.wait(0.6)
+scene.play(cartel.animate.swing_out(Direction.UP_LEFT, angle=-pi / 4))
+scene.play(cartel.animate.elastic_in(1.2, 0.4, pivot=Direction.DOWN))
+scene.wait(0.6)
+scene.play(cartel.animate.roll_out(Direction.RIGHT, 2.0, angle=-pi))
+scene.render()
+```
+
+#api-entry(
+  name: "Anim.flip_in",
+  kind: "method",
+  signature: "flip_in(axis=\"y\", *, perspective=0.35, pivot=None) -> Anim",
+  returns: (type: "Anim", desc: [Muestra los trazos vectoriales con un cuarto de vuelta y un fundido de entrada.]),
+  desc: [El giro se aplica a los trazos del texto, figura o grupo en un plano común. El pivote predeterminado es el centro. `perspective=0` da una proyección paralela y un valor negativo intercambia el lado cercano y el lejano. Un eje distinto de `"x"` o `"y"`, una dirección nula o una perspectiva que no cumpla `-1 < perspective < 1` lanza `ValueError`.],
+  none,
+)
+
+#api-entry(
+  name: "Anim.flip_out",
+  kind: "method",
+  signature: "flip_out(axis=\"y\", *, perspective=0.35, pivot=None) -> Anim",
+  returns: (type: "Anim", desc: [Gira los trazos hasta dejarlos de canto mientras se desvanecen.]),
+  desc: [Usa el mismo eje, perspectiva y pivote que en `flip_in` para invertir el recorrido. Admite los mismos valores y errores.],
+  none,
+)
+
+#api-entry(
+  name: "Anim.elastic_in",
+  kind: "method",
+  signature: "elastic_in(amplitude=1.0, period=0.3, *, pivot=None) -> Anim",
+  returns: (type: "Anim", desc: [Crece desde cero y oscila hasta recuperar el tamaño original.]),
+  desc: [`amplitude` controla la intensidad y `period` mide un ciclo como fracción de la duración. Con `period=0.3` y una duración de dos segundos, un ciclo dura 0.6 segundos. El pivote predeterminado es el centro. `.easing(...)` sustituye la curva elástica. Una amplitud menor que 1, un período no positivo, números no finitos o una dirección nula lanzan `ValueError`.],
+  none,
+)
+
+#api-entry(
+  name: "Anim.elastic_out",
+  kind: "method",
+  signature: "elastic_out(amplitude=1.0, period=0.3, *, pivot=None) -> Anim",
+  returns: (type: "Anim", desc: [Oscila y se contrae hacia el pivote hasta desaparecer.]),
+  desc: [Invierte la curva de `elastic_in` y conserva sus unidades, valores admitidos y errores.],
+  none,
+)
+
+#api-entry(
+  name: "Anim.roll_in",
+  kind: "method",
+  signature: "roll_in(direction=None, distance=2.0, *, angle=-3.141592653589793) -> Anim",
+  returns: (type: "Anim", desc: [Entra desde el lado indicado mientras gira alrededor del centro y aparece por fundido.]),
+  desc: [Por defecto llega desde la izquierda y gira media vuelta en sentido horario. `distance` se mide en unidades de escena y `angle` es el giro total en radianes. Admite diagonales y vueltas completas. Una dirección nula, una distancia negativa o un valor no finito lanza `ValueError`.],
+  none,
+)
+
+#api-entry(
+  name: "Anim.roll_out",
+  kind: "method",
+  signature: "roll_out(direction=None, distance=2.0, *, angle=-3.141592653589793) -> Anim",
+  returns: (type: "Anim", desc: [Avanza hacia el lado indicado, por defecto la derecha, mientras gira y se desvanece.]),
+  desc: [`angle` indica el giro durante la salida. Usa el mismo signo que en `roll_in` para seguir girando en el mismo sentido. Admite las mismas unidades y errores.],
+  none,
+)
+
+#api-entry(
+  name: "Anim.swing_in",
+  kind: "method",
+  signature: "swing_in(pivot=None, *, angle=1.0471975511965976) -> Anim",
+  returns: (type: "Anim", desc: [Entra balanceándose desde una inclinación inicial y se asienta tras pasar ligeramente de la posición de reposo.]),
+  desc: [El pivote predeterminado es el centro del borde superior. `angle` es la inclinación inicial respecto al reposo, de 60 grados por defecto. Una dirección nula o un ángulo no finito lanza `ValueError`.],
+  none,
+)
+
+#api-entry(
+  name: "Anim.swing_out",
+  kind: "method",
+  signature: "swing_out(pivot=None, *, angle=1.0471975511965976) -> Anim",
+  returns: (type: "Anim", desc: [Se balancea alrededor de un borde o esquina hasta la inclinación final y se desvanece.]),
+  desc: [`angle` indica la inclinación final respecto al reposo. Admite el mismo pivote y los mismos errores que `swing_in`.],
+  none,
+)
+
+*Máscaras de entrada y salida*
+
 #api-entry(
   name: "Anim.wipe_in",
   kind: "method",

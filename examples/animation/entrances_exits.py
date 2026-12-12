@@ -189,6 +189,31 @@ pairs([
      lambda a: a.blinds_in(6, axis="x"), lambda a: a.blinds_out(6, axis="x")),
 ])
 
+# A shared axis turns the entire word. A negative perspective brings
+# the opposite side of the card closer to the viewer.
+scene.segment("turns")
+pairs([
+    ('flip_in("y") / flip_out("y")', lettering, lambda a: a.flip_in("y"), lambda a: a.flip_out("y")),
+    ('flip_in("x") / flip_out("x")', card, lambda a: a.flip_in("x"), lambda a: a.flip_out("x")),
+    ("elastic_in() / elastic_out()", trio, lambda a: a.elastic_in(), lambda a: a.elastic_out()),
+    ("roll_in() / roll_out()", star, lambda a: a.roll_in(), lambda a: a.roll_out()),
+    ("swing_in() / swing_out()", lettering, lambda a: a.swing_in(), lambda a: a.swing_out()),
+])
+
+scene.segment("pivots")
+pairs([
+    ('flip_in(pivot=LEFT) / flip_out(pivot=LEFT)', lettering,
+     lambda a: a.flip_in(pivot=LEFT), lambda a: a.flip_out(pivot=LEFT)),
+    ("flip_in(perspective=-0.6) / flip_out()", card,
+     lambda a: a.flip_in(perspective=-0.6), lambda a: a.flip_out()),
+    ("elastic_in(1.2, 0.5, pivot=LEFT) / elastic_out()", trio,
+     lambda a: a.elastic_in(1.2, 0.5, pivot=LEFT), lambda a: a.elastic_out()),
+    ("roll_in(RIGHT, 1.5, angle=4.0) / roll_out(LEFT)", star,
+     lambda a: a.roll_in(RIGHT, 1.5, angle=4.0), lambda a: a.roll_out(LEFT)),
+    ("swing_in(LEFT, angle=-0.7) / swing_out(RIGHT)", lettering,
+     lambda a: a.swing_in(LEFT, angle=-0.7), lambda a: a.swing_out(RIGHT)),
+])
+
 if snapshots := os.environ.get("GAANIM_SNAPSHOTS"):
     # Early, mid-way and settled in the three entrance segments, then the
     # exits held, mid-way and gone.

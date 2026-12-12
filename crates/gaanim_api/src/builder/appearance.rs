@@ -107,6 +107,112 @@ impl AnimatableLens for ApertureLens {
     }
 }
 
+/// Rotate the original anchor around the chosen pivot. Position and angle
+/// share one clock, including on backward seeks and for turns beyond π.
+#[derive(Clone, Debug)]
+struct TurnLens {
+    rest: SpatialTransform,
+    pivot: DVec3,
+    offset: DVec3,
+    angle: f64,
+    exit: bool,
+}
+
+impl TurnLens {
+    fn pose(&self, t: f64) -> (DVec3, gaanim_core::glam::DQuat) {
+        let amount = if self.exit { t } else { 1.0 - t };
+        if amount == 0.0 {
+            return (self.rest.translation, self.rest.rotation);
+        }
+        let turn = gaanim_core::glam::DQuat::from_rotation_z(self.angle * amount);
+        let arm = self.rest.translation + self.rest.anchor - self.pivot;
+        (
+            self.rest.translation + self.offset * amount + (turn * arm - arm),
+            turn * self.rest.rotation,
+        )
+    }
+}
+
+impl AnimatableLens for TurnLens {
+    fn interpolate(&self, world: &mut bevy::prelude::World, entity: Entity, t: f64) {
+        if let Some(mut pose) = world.get_mut::<SpatialTransform>(entity) {
+            (pose.translation, pose.rotation) = self.pose(t);
+        }
+    }
+    fn clone_box(&self) -> Box<dyn AnimatableLens> {
+        Box::new(self.clone())
+    }
+    fn type_name(&self) -> &'static str {
+        "AppearanceTurn"
+    }
+    fn history_free(&self) -> bool {
+        true
+    }
+}
+
+/// All leaves rotate in one plane. Project the Bézier control points
+/// from the authored path every time, never from an earlier frame.
+#[derive(Clone, Debug)]
+struct FlipLens {
+    path: Arc<kurbo::BezPath>,
+    to_plane: kurbo::Affine,
+    from_plane: kurbo::Affine,
+    depth: f64,
+    exit: bool,
+}
+
+impl FlipLens {
+    fn projected(&self, t: f64) -> Arc<kurbo::BezPath> {
+        let amount = if self.exit { t } else { 1.0 - t };
+        if amount == 0.0 {
+            return self.path.clone();
+        }
+        let (sin, cos) = (std::f64::consts::FRAC_PI_2 * amount).sin_cos();
+        let project = |point: kurbo::Point| {
+            let p: kurbo::Point = self.to_plane * point;
+            // X measures distance perpendicular to the hinge. Control
+            // points can lie beyond the ink bounds, so guard the near plane.
+            let w = (1.0 + p.x * self.depth * sin).max(0.05);
+            self.from_plane * kurbo::Point::new(p.x * cos / w, p.y / w)
+        };
+        use kurbo::PathEl::*;
+        Arc::new(
+            self.path
+                .elements()
+                .iter()
+                .map(|el| match *el {
+                    MoveTo(a) => MoveTo(project(a)),
+                    LineTo(a) => LineTo(project(a)),
+                    QuadTo(a, b) => QuadTo(project(a), project(b)),
+                    CurveTo(a, b, c) => CurveTo(project(a), project(b), project(c)),
+                    ClosePath => ClosePath,
+                })
+                .collect(),
+        )
+    }
+}
+
+impl AnimatableLens for FlipLens {
+    fn interpolate(&self, world: &mut bevy::prelude::World, entity: Entity, t: f64) {
+        if let Ok(mut leaf) = world.get_entity_mut(entity) {
+            let path = self.projected(t);
+            leaf.insert((
+                gaanim_scene::Path2D(path.clone()),
+                gaanim_scene::PathSource(path),
+            ));
+        }
+    }
+    fn clone_box(&self) -> Box<dyn AnimatableLens> {
+        Box::new(self.clone())
+    }
+    fn type_name(&self) -> &'static str {
+        "AppearanceFlip"
+    }
+    fn history_free(&self) -> bool {
+        true
+    }
+}
+
 impl SceneBuilder<'_, '_, '_> {
     pub(super) fn play_appearance(
         &mut self,
@@ -131,6 +237,62 @@ impl SceneBuilder<'_, '_, '_> {
             Appearance::Fly(dir) => offset = flight(self.scene_frame, bounds, dir),
             Appearance::Zoom => scale = 0.6,
             Appearance::Pop | Appearance::Bounce => scale = 0.0,
+            Appearance::Elastic { pivot, .. } => {
+                scale = 0.0;
+                pin = bounds_edge_point(bounds, pivot);
+            }
+            Appearance::Roll { .. } | Appearance::Swing { .. } => {
+                let (pivot, travel, angle) = match style {
+                    Appearance::Roll { offset, angle } => {
+                        (center, offset, if exit { angle } else { -angle })
+                    }
+                    Appearance::Swing { pivot, angle } => {
+                        (bounds_edge_point(bounds, pivot), DVec3::ZERO, angle)
+                    }
+                    _ => unreachable!(),
+                };
+                let turn = TurnLens {
+                    rest,
+                    pivot: self.scene_to_parent(id, pivot),
+                    offset: self.scene_to_parent(id, travel)
+                        - self.scene_to_parent(id, DVec3::ZERO),
+                    angle,
+                    exit,
+                };
+                lenses.push((id, PropertyLensSpec::Dynamic(DynamicLens(Arc::new(turn)))));
+            }
+            Appearance::Flip {
+                around_y,
+                perspective,
+                pivot,
+            } => {
+                let hinge = bounds_edge_point(bounds, pivot);
+                let axis = if around_y { 0 } else { 1 };
+                let reach = (bounds.max[axis] - hinge[axis]).max(hinge[axis] - bounds.min[axis]);
+                // Align either hinge with the vertical axis of the projection.
+                let to_hinge = kurbo::Affine::rotate(if around_y {
+                    0.0
+                } else {
+                    std::f64::consts::FRAC_PI_2
+                }) * kurbo::Affine::translate((-hinge.x, -hinge.y));
+                for leaf in self.effect_targets(id) {
+                    let Some(glyph) = self.states.get(leaf) else {
+                        continue;
+                    };
+                    let to_plane = to_hinge * self.get_world_transform(leaf).to_affine_2d();
+                    if glyph.path.elements().is_empty() || to_plane.determinant().abs() <= 1.0e-12 {
+                        continue;
+                    }
+                    let lens = FlipLens {
+                        path: glyph.path.clone(),
+                        to_plane,
+                        from_plane: to_plane.inverse(),
+                        depth: perspective / reach.max(1.0e-9),
+                        exit,
+                    };
+                    lenses.push((leaf, PropertyLensSpec::Dynamic(DynamicLens(Arc::new(lens)))));
+                }
+            }
             Appearance::Spin => {
                 scale = 0.0;
                 lenses.push((
@@ -252,9 +414,12 @@ impl SceneBuilder<'_, '_, '_> {
             }
         }
         let rate_func = match style {
-            Appearance::FadeShift(_) | Appearance::Zoom | Appearance::Blur(_) => {
-                anim.rate_func.clone()
-            }
+            Appearance::FadeShift(_)
+            | Appearance::Zoom
+            | Appearance::Blur(_)
+            | Appearance::Flip { .. }
+            | Appearance::Roll { .. }
+            | Appearance::Swing { .. } => anim.rate_func.clone(),
             _ if exit => RateFunc::Steps(1),
             _ => RateFunc::SteppedJump {
                 count: 1,
@@ -276,6 +441,68 @@ impl SceneBuilder<'_, '_, '_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn flip_foreshortens_the_far_edge_and_restores_exactly() {
+        let path = Arc::new(kurbo::Rect::new(-1.0, -1.0, 1.0, 1.0).to_path(0.01));
+        let mut lens = FlipLens {
+            path: path.clone(),
+            to_plane: kurbo::Affine::IDENTITY,
+            from_plane: kurbo::Affine::IDENTITY,
+            depth: 0.5,
+            exit: false,
+        };
+        assert!(Arc::ptr_eq(&lens.projected(1.0), &path));
+        let partial = lens.projected(0.25);
+        let bounds = partial.bounding_box();
+        assert!(bounds.width() < 2.0 && -bounds.x0 > bounds.x1);
+        assert!(lens.projected(0.0).bounding_box().width() < 1.0e-9);
+        lens.exit = true;
+        assert_eq!(*partial, *lens.projected(0.75));
+        assert!(Arc::ptr_eq(&lens.projected(0.0), &path));
+    }
+
+    #[test]
+    fn swing_fixes_the_hinge_and_roll_moves_it_without_losing_full_turns() {
+        let rest = SpatialTransform::new_2d(2.0, 3.0).with_anchor(DVec3::X);
+        let mut lens = TurnLens {
+            rest,
+            pivot: DVec3::new(3.0, 4.0, 0.0),
+            offset: DVec3::ZERO,
+            angle: std::f64::consts::TAU,
+            exit: true,
+        };
+        let (translation, rotation) = lens.pose(0.25);
+        let at = SpatialTransform {
+            translation,
+            rotation,
+            ..rest
+        };
+        assert!(
+            at.to_mat4()
+                .transform_point3(DVec3::new(1.0, 1.0, 0.0))
+                .abs_diff_eq(lens.pivot, 1e-9)
+        );
+        assert!((at.z_angle() - std::f64::consts::FRAC_PI_2).abs() < 1e-9);
+        lens.offset = DVec3::X * 4.0;
+        assert!(lens.pose(0.25).0.abs_diff_eq(translation + DVec3::X, 1e-9));
+        lens.exit = false;
+        assert!(lens.pose(0.75).0.abs_diff_eq(translation + DVec3::X, 1e-9));
+        assert_eq!(lens.pose(1.0), (rest.translation, rest.rotation));
+    }
+
+    #[test]
+    fn elastic_presets_overshoot_and_reverse() {
+        let style = Appearance::Elastic {
+            amplitude: 1.0,
+            period: 0.3,
+            pivot: DVec3::ZERO,
+        };
+        let entry = AnimationType::Appearance { style, exit: false }.default_rate_func();
+        let exit = AnimationType::Appearance { style, exit: true }.default_rate_func();
+        assert!(entry.evaluate(0.15) > 1.0);
+        assert!((entry.evaluate(0.15) + exit.evaluate(0.85) - 1.0).abs() < 1e-9);
+    }
+
     #[test]
     fn apertures_open_and_close_symmetrically() {
         for aperture in [

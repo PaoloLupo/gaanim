@@ -233,6 +233,28 @@ pub enum Appearance {
     Pop,
     Bounce,
     Spin,
+    /// Scale from (or to) zero around a point of the bounding box.
+    Elastic {
+        amplitude: f64,
+        period: f64,
+        pivot: DVec3,
+    },
+    /// Travel to an offset while turning by the signed angle in radians.
+    Roll {
+        offset: DVec3,
+        angle: f64,
+    },
+    /// Turn about a side or corner, fading at the displaced end.
+    Swing {
+        pivot: DVec3,
+        angle: f64,
+    },
+    /// Perspective projection of a quarter turn about the x or y axis.
+    Flip {
+        around_y: bool,
+        perspective: f64,
+        pivot: DVec3,
+    },
     Blur(f64),
     ShrinkPoint(DVec3),
     ShrinkEdge(DVec3),
@@ -1039,7 +1061,20 @@ impl AnimationType {
             Self::Appearance { style, exit } => {
                 use gaanim_math::EasingCurve;
                 let curve = match style {
-                    Appearance::Pop => EasingCurve::Back,
+                    Appearance::Elastic {
+                        amplitude, period, ..
+                    } => {
+                        return RateFunc::Elastic {
+                            amplitude: *amplitude,
+                            period: *period,
+                            mode: if *exit {
+                                gaanim_math::EaseMode::In
+                            } else {
+                                gaanim_math::EaseMode::Out
+                            },
+                        };
+                    }
+                    Appearance::Pop | Appearance::Swing { .. } => EasingCurve::Back,
                     Appearance::Bounce => EasingCurve::Bounce,
                     _ => EasingCurve::Cubic,
                 };

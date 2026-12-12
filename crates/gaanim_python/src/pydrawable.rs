@@ -326,12 +326,113 @@ impl PyCanvasAnim {
         self.appearance(name, style, exit)
     }
 
+    fn box_pivot(pivot: Option<PyDirection>) -> PyResult<gaanim_core::glam::DVec3> {
+        let Some(direction) = pivot else {
+            return Ok(gaanim_core::glam::DVec3::ZERO);
+        };
+        let vector = direction.0.to_vector();
+        if !vector.is_finite() || vector.truncate().length_squared() == 0.0 {
+            return Err(PyValueError::new_err("pivot must be a non-zero direction"));
+        }
+        Ok(vector)
+    }
+
+    fn flip_preset(
+        &self,
+        axis: &str,
+        perspective: f64,
+        pivot: Option<PyDirection>,
+        exit: bool,
+    ) -> PyResult<Self> {
+        let around_y = match axis {
+            "x" => false,
+            "y" => true,
+            _ => return Err(PyValueError::new_err("axis must be x or y")),
+        };
+        if !perspective.is_finite() || perspective.abs() >= 1.0 {
+            return Err(PyValueError::new_err(
+                "perspective must be strictly between -1 and 1",
+            ));
+        }
+        self.appearance(
+            if exit { "flip_out" } else { "flip_in" },
+            Appearance::Flip {
+                around_y,
+                perspective,
+                pivot: Self::box_pivot(pivot)?,
+            },
+            exit,
+        )
+    }
+
+    fn elastic_preset(
+        &self,
+        amplitude: f64,
+        period: f64,
+        pivot: Option<PyDirection>,
+        exit: bool,
+    ) -> PyResult<Self> {
+        if !amplitude.is_finite() || amplitude < 1.0 || !period.is_finite() || period <= 0.0 {
+            return Err(PyValueError::new_err(
+                "elastic requires finite amplitude >= 1 and period > 0",
+            ));
+        }
+        self.appearance(
+            if exit { "elastic_out" } else { "elastic_in" },
+            Appearance::Elastic {
+                amplitude,
+                period,
+                pivot: Self::box_pivot(pivot)?,
+            },
+            exit,
+        )
+    }
+
+    fn roll_preset(
+        &self,
+        direction: Option<PyDirection>,
+        distance: f64,
+        angle: f64,
+        exit: bool,
+    ) -> PyResult<Self> {
+        use gaanim_layout::Direction;
+        if !angle.is_finite() {
+            return Err(PyValueError::new_err("angle must be finite"));
+        }
+        let side = direction.unwrap_or(PyDirection(if exit {
+            Direction::Right
+        } else {
+            Direction::Left
+        }));
+        self.directional(
+            if exit { "roll_out" } else { "roll_in" },
+            &side,
+            distance,
+            |offset| Appearance::Roll { offset, angle },
+            exit,
+        )
+    }
+
+    fn swing_preset(&self, pivot: Option<PyDirection>, angle: f64, exit: bool) -> PyResult<Self> {
+        if !angle.is_finite() {
+            return Err(PyValueError::new_err("angle must be finite"));
+        }
+        let pivot = Self::box_pivot(Some(
+            pivot.unwrap_or(PyDirection(gaanim_layout::Direction::Up)),
+        ))?;
+        self.appearance(
+            if exit { "swing_out" } else { "swing_in" },
+            Appearance::Swing { pivot, angle },
+            exit,
+        )
+    }
+
     fn directional(
         &self,
         name: &str,
         direction: &PyDirection,
         distance: f64,
-        build: fn(gaanim_core::glam::DVec3) -> Appearance,
+        build: impl FnOnce(gaanim_core::glam::DVec3) -> Appearance,
         exit: bool,
     ) -> PyResult<Self> {
         let vector = direction.0.to_vector().truncate().normalize_or_zero();
@@ -1455,6 +1556,53 @@ impl PyCanvasAnim {
     }
     fn bounce_out(&self) -> PyResult<Self> {
         self.appearance("bounce_out", Appearance::Bounce, true)
+    }
+    #[pyo3(signature = (axis="y", *, perspective=0.35, pivot=None))]
+    fn flip_in(&self, axis: &str, perspective: f64, pivot: Option<PyDirection>) -> PyResult<Self> {
+        self.flip_preset(axis, perspective, pivot, false)
+    }
+    #[pyo3(signature = (axis="y", *, perspective=0.35, pivot=None))]
+    fn flip_out(&self, axis: &str, perspective: f64, pivot: Option<PyDirection>) -> PyResult<Self> {
+        self.flip_preset(axis, perspective, pivot, true)
+    }
+    #[pyo3(signature = (amplitude=1.0, period=0.3, *, pivot=None))]
+    fn elastic_in(
+        &self,
+        amplitude: f64,
+        period: f64,
+        pivot: Option<PyDirection>,
+    ) -> PyResult<Self> {
+        self.elastic_preset(amplitude, period, pivot, false)
+    }
+    #[pyo3(signature = (amplitude=1.0, period=0.3, *, pivot=None))]
+    fn elastic_out(
+        &self,
+        amplitude: f64,
+        period: f64,
+        pivot: Option<PyDirection>,
+    ) -> PyResult<Self> {
+        self.elastic_preset(amplitude, period, pivot, true)
+    }
+    #[pyo3(signature = (direction=None, distance=2.0, *, angle=-std::f64::consts::PI))]
+    fn roll_in(&self, direction: Option<PyDirection>, distance: f64, angle: f64) -> PyResult<Self> {
+        self.roll_preset(direction, distance, angle, false)
+    }
+    #[pyo3(signature = (direction=None, distance=2.0, *, angle=-std::f64::consts::PI))]
+    fn roll_out(
+        &self,
+        direction: Option<PyDirection>,
+        distance: f64,
+        angle: f64,
+    ) -> PyResult<Self> {
+        self.roll_preset(direction, distance, angle, true)
+    }
+    #[pyo3(signature = (pivot=None, *, angle=std::f64::consts::FRAC_PI_3))]
+    fn swing_in(&self, pivot: Option<PyDirection>, angle: f64) -> PyResult<Self> {
+        self.swing_preset(pivot, angle, false)
+    }
+    #[pyo3(signature = (pivot=None, *, angle=std::f64::consts::FRAC_PI_3))]
+    fn swing_out(&self, pivot: Option<PyDirection>, angle: f64) -> PyResult<Self> {
+        self.swing_preset(pivot, angle, true)
     }
     fn spin_in(&self) -> PyResult<Self> {
         self.appearance("spin_in", Appearance::Spin, false)

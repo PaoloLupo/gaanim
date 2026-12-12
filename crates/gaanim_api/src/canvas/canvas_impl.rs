@@ -1617,7 +1617,12 @@ fn animation_channels(anim: &Anim) -> Vec<String> {
                 Preset::Slide(_) | Preset::Fly(_) | Preset::FadeShift(_) => {
                     &["translation", "opacity"]
                 }
-                Preset::Zoom
+                Preset::Roll { .. } | Preset::Swing { .. } => {
+                    &["translation", "rotation", "opacity"]
+                }
+                Preset::Flip { .. } => &["effect", "opacity"],
+                Preset::Elastic { .. }
+                | Preset::Zoom
                 | Preset::Pop
                 | Preset::Bounce
                 | Preset::ShrinkEdge(_)

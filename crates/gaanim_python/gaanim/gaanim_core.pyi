@@ -2233,6 +2233,58 @@ class Anim:
     def bounce_out(self) -> Anim:
         """Bounce in scale, then shrink to zero and hide."""
         ...
+    def flip_in(self, axis: Literal["x", "y"] = "y", *, perspective: float = 0.35, pivot: Optional[Direction] = None) -> Anim:
+        """Turn vector paths from edge-on to face-on, fading in over a quarter turn.
+
+        Rotate about the vertical y axis or the horizontal x axis. The paths
+        share a plane centered on the bounding box unless a side or corner is
+        given as the pivot. A negative perspective swaps near and far, zero
+        gives parallel projection. Other axes, zero pivot directions and
+        perspectives outside the open interval (-1, 1) raise ValueError.
+        """
+        ...
+    def flip_out(self, axis: Literal["x", "y"] = "y", *, perspective: float = 0.35, pivot: Optional[Direction] = None) -> Anim:
+        """Turn vector paths edge-on while fading out. Uses the axes, pivot,
+        perspective range and ValueError conditions of ``flip_in``.
+        """
+        ...
+    def elastic_in(self, amplitude: float = 1.0, period: float = 0.3, *, pivot: Optional[Direction] = None) -> Anim:
+        """Grow from zero with a damped oscillation about the center, a side or a corner.
+
+        Period is a fraction of the duration. Explicit easing replaces the
+        elastic curve. Non-finite values, amplitude below 1, non-positive
+        period and zero pivot directions raise ValueError.
+        """
+        ...
+    def elastic_out(self, amplitude: float = 1.0, period: float = 0.3, *, pivot: Optional[Direction] = None) -> Anim:
+        """Oscillate and shrink to the pivot, then hide. Uses the curve
+        parameters, units and ValueError conditions of ``elastic_in``.
+        """
+        ...
+    def roll_in(self, direction: Optional[Direction] = None, distance: float = 2.0, *, angle: float = -3.141592653589793) -> Anim:
+        """Roll in from the given side (left by default) while fading in.
+
+        Distance is in scene units. Angle is the signed turn in radians about
+        the center, clockwise by default. A zero direction, negative distance
+        or non-finite number raises ValueError.
+        """
+        ...
+    def roll_out(self, direction: Optional[Direction] = None, distance: float = 2.0, *, angle: float = -3.141592653589793) -> Anim:
+        """Roll toward the given side (right by default) while fading out.
+        Uses the units and ValueError conditions of ``roll_in``.
+        """
+        ...
+    def swing_in(self, pivot: Optional[Direction] = None, *, angle: float = 1.0471975511965976) -> Anim:
+        """Swing into place with a small overshoot and fade in. The pivot
+        is a side or corner (top by default). Angle is the signed initial
+        tilt in radians. Zero directions and non-finite angles raise ValueError.
+        """
+        ...
+    def swing_out(self, pivot: Optional[Direction] = None, *, angle: float = 1.0471975511965976) -> Anim:
+        """Swing away and fade out to the signed tilt in radians. Uses
+        the pivot and ValueError conditions of ``swing_in``.
+        """
+        ...
     def spin_in(self) -> Anim:
         """Grow from zero over one counterclockwise turn about the pivot."""
         ...

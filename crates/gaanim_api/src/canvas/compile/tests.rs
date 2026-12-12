@@ -8022,6 +8022,24 @@ fn appearance_presets_restore_pose_and_opacity_across_seeks() {
         Appearance::Pop,
         Appearance::Bounce,
         Appearance::Spin,
+        Appearance::Flip {
+            around_y: true,
+            perspective: 0.35,
+            pivot: DVec3::ZERO,
+        },
+        Appearance::Swing {
+            pivot: DVec3::Y,
+            angle: 1.2,
+        },
+        Appearance::Roll {
+            offset: DVec3::X * 2.0,
+            angle: -2.75,
+        },
+        Appearance::Elastic {
+            amplitude: 1.15,
+            period: 0.3,
+            pivot: DVec3::NEG_X,
+        },
         Appearance::Zoom,
         Appearance::Wipe(DVec3::Y),
         Appearance::Iris,
