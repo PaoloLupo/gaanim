@@ -28,16 +28,53 @@ fn flight(frame: Bounds3D, bounds: Bounds3D, direction: DVec3) -> DVec3 {
     }
 }
 
-/// One advancing edge shared by all the leaves of a drawable. Its local
-/// coordinates are fixed at scheduling, so a later transform moves it too.
+/// A single aperture in scene coordinates, mapped to each leaf's local
+/// space once at scheduling so it follows subsequent transforms.
 #[derive(Clone, Debug)]
-struct WipeLens {
+enum Aperture {
+    Wipe(f64),
+    Iris(f64),
+    Strips { width: f64, height: f64, count: u8 },
+}
+
+impl Aperture {
+    fn path(&self, progress: f64, exit: bool) -> kurbo::BezPath {
+        let t = progress.clamp(0.0, 1.0);
+        let open = if exit { 1.0 - t } else { t };
+        match *self {
+            Self::Wipe(reach) => {
+                let edge = reach * (2.0 * t - 1.0);
+                let (left, right) = if exit { (edge, reach) } else { (-reach, edge) };
+                kurbo::Rect::new(left, -reach, right, reach).to_path(0.1)
+            }
+            Self::Iris(radius) => kurbo::Circle::new((0.0, 0.0), radius * open).to_path(0.001),
+            Self::Strips {
+                width,
+                height,
+                count,
+            } => {
+                let mut path = kurbo::BezPath::new();
+                let step = width / f64::from(count);
+                let half = step * open * 0.5;
+                for index in 0..count {
+                    let x = (f64::from(index) + 0.5) * step - width * 0.5;
+                    let strip = kurbo::Rect::new(x - half, -height * 0.5, x + half, height * 0.5);
+                    path.extend(strip.path_elements(0.1));
+                }
+                path
+            }
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+struct ApertureLens {
     local: kurbo::Affine,
-    reach: f64,
+    aperture: Aperture,
     exit: bool,
 }
 
-impl AnimatableLens for WipeLens {
+impl AnimatableLens for ApertureLens {
     fn interpolate(&self, world: &mut bevy::prelude::World, entity: Entity, t: f64) {
         let Ok(mut target) = world.get_entity_mut(entity) else {
             return;
@@ -47,13 +84,7 @@ impl AnimatableLens for WipeLens {
             target.remove::<ClipMask>();
             return;
         }
-        let edge = self.reach * (2.0 * t.clamp(0.0, 1.0) - 1.0);
-        let (left, right) = if self.exit {
-            (edge, self.reach)
-        } else {
-            (-self.reach, edge)
-        };
-        let mut path = kurbo::Rect::new(left, -self.reach, right, self.reach).to_path(0.1);
+        let mut path = self.aperture.path(t, self.exit);
         path.apply_affine(self.local);
         target.insert(ClipMask {
             path,
@@ -66,7 +97,7 @@ impl AnimatableLens for WipeLens {
         Box::new(self.clone())
     }
     fn type_name(&self) -> &'static str {
-        "Wipe"
+        "Aperture"
     }
     fn history_free(&self) -> bool {
         true
@@ -136,16 +167,44 @@ impl SceneBuilder<'_, '_, '_> {
                     ));
                 }
             }
-            Appearance::Wipe(dir) => {
-                let axis = kurbo::Affine::translate((center.x, center.y))
-                    * kurbo::Affine::rotate(dir.y.atan2(dir.x));
-                let reach = bounds.size().truncate().length() * 0.51 + 0.01;
+            Appearance::Wipe(_)
+            | Appearance::Iris
+            | Appearance::Split { .. }
+            | Appearance::Blinds { .. } => {
+                let size = bounds.size().truncate();
+                let reach = size.length() * 0.51 + 0.01;
+                let (angle, aperture) = match style {
+                    Appearance::Wipe(dir) => (dir.y.atan2(dir.x), Aperture::Wipe(reach)),
+                    Appearance::Iris => (0.0, Aperture::Iris(reach)),
+                    Appearance::Split { vertical } | Appearance::Blinds { vertical, .. } => {
+                        let count = match style {
+                            Appearance::Blinds { bands, .. } => bands.max(1),
+                            _ => 1,
+                        };
+                        let (angle, width, height) = if vertical {
+                            (std::f64::consts::FRAC_PI_2, size.y, size.x)
+                        } else {
+                            (0.0, size.x, size.y)
+                        };
+                        (
+                            angle,
+                            Aperture::Strips {
+                                width: width + 0.02,
+                                height: height + 0.02,
+                                count,
+                            },
+                        )
+                    }
+                    _ => unreachable!(),
+                };
+                let axis =
+                    kurbo::Affine::translate((center.x, center.y)) * kurbo::Affine::rotate(angle);
                 for leaf in self.effect_targets(id) {
                     let world = self.get_world_transform(leaf).to_affine_2d();
                     if world.determinant().abs() > 1e-12 {
-                        let lens = WipeLens {
+                        let lens = ApertureLens {
                             local: world.inverse() * axis,
-                            reach,
+                            aperture: aperture.clone(),
                             exit,
                         };
                         lenses.push((leaf, PropertyLensSpec::Dynamic(DynamicLens(Arc::new(lens)))));
@@ -183,7 +242,7 @@ impl SceneBuilder<'_, '_, '_> {
                 .add_clip(track, start, anim.duration, payload(anim.rate_func.clone()));
             // Once invisible, return to the authored pose without changing
             // the builder's resting state. A later entrance can use any style.
-            if exit && !matches!(style, Appearance::Wipe(_)) {
+            if exit && !style.uses_clip() {
                 self.timeline.add_clip(
                     track,
                     start + anim.duration,
@@ -217,6 +276,37 @@ impl SceneBuilder<'_, '_, '_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn apertures_open_and_close_symmetrically() {
+        for aperture in [
+            Aperture::Iris(2.0),
+            Aperture::Strips {
+                width: 4.0,
+                height: 2.0,
+                count: 1,
+            },
+            Aperture::Strips {
+                width: 4.0,
+                height: 2.0,
+                count: 4,
+            },
+        ] {
+            let partial = aperture.path(0.25, false);
+            assert_eq!(partial, aperture.path(0.75, true));
+            assert!(partial.area() > 0.0);
+            assert!(partial.area() < aperture.path(0.5, false).area());
+        }
+        let blinds = Aperture::Strips {
+            width: 4.0,
+            height: 2.0,
+            count: 4,
+        };
+        let half = blinds.path(0.5, false);
+        assert!((half.area() - 4.0).abs() < 1e-9);
+        assert!(half.contains((0.5, 0.0).into()));
+        assert!(!half.contains((1.0, 0.0).into()));
+    }
+
     #[test]
     fn flight_clears_the_trailing_edge_in_any_frame() {
         let frame = Bounds3D::new_2d(-3.0, -6.0, 3.0, 6.0);

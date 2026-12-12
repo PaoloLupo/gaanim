@@ -523,13 +523,33 @@ scene.play([eq["mass"].animate.wave().duration(0.8)])
 #api-entry(
   name: "TextSelectionAnimation.reveal",
   kind: "method",
-  desc: [Hace aparecer solo los glifos seleccionados con `"fade"`, `"wipe"` (traza y luego rellena) o `"from_below"` (fundido con una subida corta), para que un término entre en una ecuación ya visible. Los glifos seleccionados siguen ocultos hasta el `reveal`, también mientras se escribe el resto. Un estilo desconocido lanza `ValueError`. Para revelar un texto completo por líneas o palabras, usa `Anim.reveal` (ver #link("/referencia/animations/")[Animaciones]).],
+  signature: "reveal(style=\"fade\", *, by=None, mask=None, stagger=None, order=None, seed=None) -> Anim",
+  returns: (type: "Anim", desc: [Hace aparecer solo los glifos seleccionados.]),
+  desc: [El fundido predeterminado muestra la selección de una vez. Los 14 estilos de #link("/referencia/animations/")[`Anim.reveal`] admiten `by`, `mask`, `stagger`, `order` y `seed`. Por defecto agrupan por línea, con máscara en los deslizamientos, 0.06 segundos entre unidades, orden de lectura y semilla 0. Solo cuentan las unidades seleccionadas. Los estilos adicionales `"wipe"` (trazo y relleno) y `"from_below"` (subida con fundido) se aplican al fragmento entero y rechazan las opciones de unidad con `TypeError`. Un estilo, unidad u orden desconocido o un desfase negativo o no finito lanza `ValueError`.],
 )[
 ```python
 >>>from gaanim import *
 >>>scene = Scene(frame=(16, 9))
 eq = scene.text.equation("a^2 + b^2 = ", part("rhs", "c^2"))
 scene.play([eq["rhs"].animate.reveal("from_below").duration(0.6)])
+```
+]
+
+#api-entry(
+  name: "TextSelectionAnimation.conceal",
+  kind: "method",
+  signature: "conceal(style=\"fade\", *, by=None, mask=None, stagger=None, order=None, seed=None) -> Anim",
+  returns: (type: "Anim", desc: [Oculta el fragmento sin desplazar el texto contiguo.]),
+  desc: [Admite los mismos estilos, opciones y errores que `TextSelectionAnimation.reveal`. Los deslizamientos continúan en el mismo sentido. `"wipe"` borra el trazo y `"from_below"` sube mientras se desvanece.],
+)[
+```python
+>>>from gaanim import *
+>>>scene = Scene(frame=(16, 9))
+frase = scene.text("El tiempo vuela")
+palabra = frase.words[1]
+scene.play(palabra.animate.reveal("pop", by="grapheme", order="center"))
+scene.wait(0.6)
+scene.play(palabra.animate.conceal("slide_down", by="grapheme", order="reverse"))
 ```
 ]
 

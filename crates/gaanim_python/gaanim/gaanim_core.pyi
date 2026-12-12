@@ -2191,6 +2191,30 @@ class Anim:
     def wipe_out(self, direction: Optional[Direction] = None) -> Anim:
         """Hide behind a straight edge moving right by default. Replaces clipping. A zero direction raises ValueError."""
         ...
+    def iris_in(self) -> Anim:
+        """Reveal the drawable through a circle growing from its bounds center. Replaces clipping."""
+        ...
+    def iris_out(self) -> Anim:
+        """Close a circular mask toward the bounds center and hide the drawable. Replaces clipping."""
+        ...
+    def split_in(self, axis: Literal["x", "y"] = "x") -> Anim:
+        """Open a central slit along x (left/right) or y (down/up). Replaces clipping. Other axes raise ValueError."""
+        ...
+    def split_out(self, axis: Literal["x", "y"] = "x") -> Anim:
+        """Close a slit from both edges along x or y. Replaces clipping. Other axes raise ValueError."""
+        ...
+    def blinds_in(self, bands: int = 6, *, axis: Literal["x", "y"] = "y") -> Anim:
+        """Open equal strips from their centers along y (horizontal strips) or x (vertical strips).
+
+        Replaces clipping. Invalid axes or band counts outside 2 to 128 raise ValueError.
+        """
+        ...
+    def blinds_out(self, bands: int = 6, *, axis: Literal["x", "y"] = "y") -> Anim:
+        """Close the strips of ``blinds_in`` and hide the drawable. Replaces clipping.
+
+        The axis must be x or y and the band count 2 to 128, otherwise raises ValueError.
+        """
+        ...
     def zoom_in(self) -> Anim:
         """Grow from 60% of the resting size while fading in."""
         ...
@@ -2722,9 +2746,8 @@ class Anim:
         compressed. Glyphs hold their hidden state until the reveal starts,
         as with ``fade_in``. Seeks are exact.
 
-        On a text selection (``text["x"].animate``) this is the selection
-        reveal: ``style`` is ``"fade"`` (default), ``"wipe"`` or
-        ``"from_below"`` and ``by``/``mask``/``stagger``/``order``/``seed`` raise ``TypeError``.
+        A selection has its own ``TextSelectionAnimation.reveal`` with
+        the same unit options and a default style of ``"fade"``.
         Non-Text drawables raise ``TypeError``; unknown styles or units raise
         ``ValueError``.
 
@@ -6169,16 +6192,45 @@ class TextSelectionAnimation:
         ...
     def focus(self) -> Anim: ...
     def cancel(self) -> Anim: ...
-    def reveal(self, style: Literal["fade", "wipe", "from_below"] = "fade") -> Anim:
-        """Reveal the selected glyphs with a fade, a stroke wipe, or a short rise.
+    def reveal(
+        self,
+        style: Literal["fade", "wipe", "from_below", "slide_up", "slide_down", "slide_left", "slide_right", "scale", "blur", "pop", "bounce", "rotate", "flip", "drop", "scatter", "zoom"] = "fade",
+        *,
+        by: Optional[Literal["grapheme", "word", "line", "part"]] = None,
+        mask: Optional[bool] = None,
+        stagger: Optional[float] = None,
+        order: Optional[Literal["forward", "reverse", "center", "random"]] = None,
+        seed: Optional[int] = None,
+    ) -> Anim:
+        """Reveal only the selected glyphs, leaving the surrounding text in place.
 
-        The selected glyphs stay hidden until the reveal, also while the
-        rest of the text is written, and the rest of the text is unaffected,
-        so a term can appear inside an equation that is already on screen.
-        Raises ``ValueError`` for an unknown ``style``.
+        The default fades the selection together. The unit styles of
+        ``Anim.reveal`` use only matching glyphs, grouped by line unless
+        ``by`` is given. Masked slides, a 0.06 second stagger, forward order
+        and seed 0 are the defaults. A stroke wipe (``"wipe"``) or a short
+        rising fade (``"from_below"``) takes no unit options (TypeError).
+        Unknown styles, units, orders or invalid staggers raise ValueError.
 
         Example:
-            scene.play(eq["rhs"].animate.reveal("from_below"))
+            scene.play(title.words[1].animate.reveal("pop", by="grapheme"))
+        """
+        ...
+    def conceal(
+        self,
+        style: Literal["fade", "wipe", "from_below", "slide_up", "slide_down", "slide_left", "slide_right", "scale", "blur", "pop", "bounce", "rotate", "flip", "drop", "scatter", "zoom"] = "fade",
+        *,
+        by: Optional[Literal["grapheme", "word", "line", "part"]] = None,
+        mask: Optional[bool] = None,
+        stagger: Optional[float] = None,
+        order: Optional[Literal["forward", "reverse", "center", "random"]] = None,
+        seed: Optional[int] = None,
+    ) -> Anim:
+        """Hide the selection in place, leaving the other glyphs visible.
+
+        Accepts the styles, unit options, defaults and errors of the selection's
+        ``reveal``. Slides keep moving in the same direction, ``"wipe"``
+        undraws the strokes and ``"from_below"`` fades upward. The resulting
+        Anim can be timed with ``duration`` and ``delay``.
         """
         ...
     def brace(self, label: str = "", *, above: bool = False) -> Anim:

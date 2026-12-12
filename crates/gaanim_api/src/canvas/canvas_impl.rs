@@ -1624,7 +1624,9 @@ fn animation_channels(anim: &Anim) -> Vec<String> {
                 | Preset::ShrinkPoint(_) => &["translation", "scale", "opacity"],
                 Preset::Spin => &["scale", "rotation", "opacity"],
                 Preset::Blur(_) => &["blur", "opacity"],
-                Preset::Wipe(_) => &["clip", "opacity"],
+                Preset::Wipe(_) | Preset::Iris | Preset::Split { .. } | Preset::Blinds { .. } => {
+                    &["clip", "opacity"]
+                }
             }
         }
         FadeInFrom { .. } => &["translation", "opacity"],

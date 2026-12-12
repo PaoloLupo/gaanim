@@ -96,6 +96,65 @@ fn require_text_effect_slot(anim: &PyCanvasAnim, name: &str) -> PyResult<()> {
     Ok(())
 }
 
+impl PyCanvasAnim {
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn selection_preset(
+        &self,
+        style: &str,
+        by: Option<&str>,
+        mask: Option<bool>,
+        stagger: Option<f64>,
+        order: Option<&str>,
+        seed: Option<u64>,
+        exit: bool,
+    ) -> PyResult<Self> {
+        use gaanim_api::canvas::FragmentRevealStyle;
+        crate::custom::ensure_authoring_allowed()?;
+        self.require_selection_effect_slot(if exit { "conceal" } else { "reveal" })?;
+        let options = by.is_some()
+            || mask.is_some()
+            || stagger.is_some()
+            || order.is_some()
+            || seed.is_some();
+        let legacy = match style {
+            "fade" if !options => Some(FragmentRevealStyle::Fade),
+            "wipe" => Some(FragmentRevealStyle::Wipe),
+            "from_below" => Some(FragmentRevealStyle::FromBelow),
+            _ => None,
+        };
+        let anim = self.inner.clone();
+        if let Some(effect) = legacy {
+            if options {
+                return Err(PyTypeError::new_err(
+                    "wipe and from_below animate the selection as a whole and take no unit options",
+                ));
+            }
+            return Ok(Self {
+                inner: if exit {
+                    anim.conceal(effect)
+                } else {
+                    anim.reveal(effect)
+                },
+            });
+        }
+        let unit = parse_unit(by.unwrap_or("line"))?;
+        let style = parse_style(style)?;
+        let stagger = stagger.unwrap_or(0.06);
+        require_non_negative("stagger", stagger)?;
+        let order = parse_order(order.unwrap_or("forward"))?;
+        let mask = mask.unwrap_or(true);
+        let inner = if exit {
+            anim.text_conceal(unit, style, mask, stagger)
+        } else {
+            anim.text_reveal(unit, style, mask, stagger)
+        }
+        .map_err(text_error)?;
+        Ok(Self {
+            inner: inner.draw_order(order).draw_seed(seed.unwrap_or(0)),
+        })
+    }
+}
+
 /// `Anim.reveal(...)` on a whole Text (the selection form lives in
 /// `PyCanvasAnim::reveal`).
 pub(crate) fn text_reveal(

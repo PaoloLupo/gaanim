@@ -237,6 +237,25 @@ pub enum Appearance {
     ShrinkPoint(DVec3),
     ShrinkEdge(DVec3),
     Wipe(DVec3),
+    Iris,
+    /// Open from the center along the y axis when vertical, otherwise x.
+    Split {
+        vertical: bool,
+    },
+    /// Open each of the equally spaced strips around its own center.
+    Blinds {
+        vertical: bool,
+        bands: u8,
+    },
+}
+
+impl Appearance {
+    pub fn uses_clip(self) -> bool {
+        matches!(
+            self,
+            Self::Wipe(_) | Self::Iris | Self::Split { .. } | Self::Blinds { .. }
+        )
+    }
 }
 
 /// High-level, developer-friendly animation types that do not require explicitly defining
@@ -762,6 +781,9 @@ pub enum TextSelectionEffect {
     RevealFade,
     RevealWipe,
     RevealFromBelow,
+    ConcealFade,
+    ConcealWipe,
+    ConcealFromBelow,
     ColorTo(Color),
     OpacityTo(f32),
     Brace { label: String, above: bool },

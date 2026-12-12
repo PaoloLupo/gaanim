@@ -301,12 +301,29 @@ impl PyCanvasAnim {
             )));
         }
         self.require_effect_slot(name)?;
-        if !matches!(style, Appearance::Blur(_) | Appearance::Wipe(_)) {
+        if !matches!(style, Appearance::Blur(_)) && !style.uses_clip() {
             self.require_transformable()?;
         }
         Ok(Self {
             inner: self.inner.clone().appearance(style, exit),
         })
+    }
+
+    fn strips(&self, name: &str, axis: &str, bands: Option<i64>, exit: bool) -> PyResult<Self> {
+        let vertical = match axis {
+            "x" => false,
+            "y" => true,
+            _ => return Err(PyValueError::new_err("axis must be x or y")),
+        };
+        let style = match bands {
+            None => Appearance::Split { vertical },
+            Some(bands @ 2..=128) => Appearance::Blinds {
+                vertical,
+                bands: bands as u8,
+            },
+            Some(_) => return Err(PyValueError::new_err("bands must be between 2 and 128")),
+        };
+        self.appearance(name, style, exit)
     }
 
     fn directional(
@@ -364,7 +381,7 @@ impl PyCanvasAnim {
         self.require_property_slot(name)
     }
 
-    fn require_selection_effect_slot(&self, effect: &str) -> PyResult<()> {
+    pub(crate) fn require_selection_effect_slot(&self, effect: &str) -> PyResult<()> {
         use gaanim_api::anim::AnimationType;
         if !matches!(
             self.inner.inner.anim_type,
@@ -1399,6 +1416,28 @@ impl PyCanvasAnim {
             true,
         )
     }
+    fn iris_in(&self) -> PyResult<Self> {
+        self.appearance("iris_in", Appearance::Iris, false)
+    }
+    fn iris_out(&self) -> PyResult<Self> {
+        self.appearance("iris_out", Appearance::Iris, true)
+    }
+    #[pyo3(signature = (axis="x"))]
+    fn split_in(&self, axis: &str) -> PyResult<Self> {
+        self.strips("split_in", axis, None, false)
+    }
+    #[pyo3(signature = (axis="x"))]
+    fn split_out(&self, axis: &str) -> PyResult<Self> {
+        self.strips("split_out", axis, None, true)
+    }
+    #[pyo3(signature = (bands=6, *, axis="y"))]
+    fn blinds_in(&self, bands: i64, axis: &str) -> PyResult<Self> {
+        self.strips("blinds_in", axis, Some(bands), false)
+    }
+    #[pyo3(signature = (bands=6, *, axis="y"))]
+    fn blinds_out(&self, bands: i64, axis: &str) -> PyResult<Self> {
+        self.strips("blinds_out", axis, Some(bands), true)
+    }
     fn zoom_in(&self) -> PyResult<Self> {
         self.appearance("zoom_in", Appearance::Zoom, false)
     }
@@ -1755,8 +1794,7 @@ impl PyCanvasAnim {
         })
     }
 
-    /// On a Text proxy, reveal unit by unit (TX-01); on a text selection,
-    /// reveal the selected glyphs with `style` "fade", "wipe" or "from_below".
+    /// Reveal a whole text or just the selected glyphs.
     #[pyo3(signature = (style=None, *, by=None, mask=None, stagger=None, order=None, seed=None))]
     pub(crate) fn reveal(
         &self,
@@ -1767,7 +1805,6 @@ impl PyCanvasAnim {
         order: Option<&str>,
         seed: Option<u64>,
     ) -> PyResult<Self> {
-        use gaanim_api::canvas::FragmentRevealStyle;
         crate::custom::ensure_authoring_allowed()?;
         self.require_native_animation()?;
         let selection = self.inner.property_target_is_text_selection()
@@ -1786,26 +1823,15 @@ impl PyCanvasAnim {
                 seed.unwrap_or(0),
             );
         }
-        if by.is_some() || mask.is_some() || stagger.is_some() || order.is_some() || seed.is_some()
-        {
-            return Err(PyTypeError::new_err(
-                "by, mask, stagger, order and seed apply to whole-Text reveals, not to text selections",
-            ));
-        }
-        let style = match style.unwrap_or("fade") {
-            "fade" => FragmentRevealStyle::Fade,
-            "wipe" => FragmentRevealStyle::Wipe,
-            "from_below" => FragmentRevealStyle::FromBelow,
-            other => {
-                return Err(PyValueError::new_err(format!(
-                    "unknown reveal style {other:?}; expected \"fade\", \"wipe\" or \"from_below\""
-                )));
-            }
-        };
-        self.require_selection_effect_slot("reveal")?;
-        Ok(Self {
-            inner: self.inner.clone().reveal(style),
-        })
+        self.selection_preset(
+            style.unwrap_or("fade"),
+            by,
+            mask,
+            stagger,
+            order,
+            seed,
+            false,
+        )
     }
 
     #[pyo3(signature = (label="", *, above=false))]

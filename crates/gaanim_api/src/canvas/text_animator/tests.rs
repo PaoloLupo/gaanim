@@ -674,3 +674,92 @@ fn reveal_styles_describe_their_out_state() {
     );
     assert_eq!(TextRevealStyle::parse("wipe"), None);
 }
+
+#[test]
+fn selected_occurrence_uses_only_its_own_stagger_slots() {
+    let mut canvas = super::super::SceneModel::new(640, 360);
+    let text = canvas.text("abc and abc");
+    canvas.play(vec![
+        text.select_nth("abc", 1)
+            .animate_properties()
+            .text_reveal(TextRevealUnit::Grapheme, TextRevealStyle::Fade, true, 0.25)
+            .unwrap()
+            .draw_order(DrawOrder::Reverse)
+            .duration(1.0),
+    ]);
+    let timeline = compiled(&canvas);
+    let mut targets: Vec<_> = timeline
+        .clips
+        .values()
+        .filter_map(|clip| match &clip.payload {
+            ClipPayload::Animation(spec) if spec.label.as_deref() == Some("TextAnimator") => {
+                Some((spec.target, spec.rate_func.evaluate(0.4)))
+            }
+            _ => None,
+        })
+        .collect();
+    targets.sort_by_key(|item| item.0);
+    assert_eq!(targets.len(), 3);
+    assert!(targets[0].1 > targets[1].1 && targets[1].1 > targets[2].1);
+}
+
+#[test]
+fn selected_glyphs_can_return_after_a_masked_exit() {
+    use gaanim_scene::MobjectId;
+    use gaanim_timeline::{snapshot::WorldSnapshot, timeline::Timeline};
+    let mut canvas = super::super::SceneModel::new(640, 360);
+    let text = canvas.text("abc");
+    let selection = || text.select("b").animate_properties();
+    canvas.wait(0.5);
+    canvas.play(vec![
+        selection()
+            .text_conceal(TextRevealUnit::Line, TextRevealStyle::SlideLeft, true, 0.0)
+            .unwrap()
+            .duration(1.0),
+    ]);
+    canvas.wait(0.5);
+    canvas.play(vec![
+        selection()
+            .text_reveal(TextRevealUnit::Line, TextRevealStyle::Pop, true, 0.0)
+            .unwrap()
+            .duration(1.0),
+    ]);
+    canvas.wait(0.5);
+    let mut world = World::new();
+    world.insert_resource(Timeline::new());
+    world.insert_resource(gaanim_text::font::FontRegistry::new());
+    world.insert_resource(gaanim_text::prelude::TextConfig::default());
+    canvas.compile(&mut world);
+    world.flush();
+    let mut timeline = world.remove_resource::<Timeline>().unwrap();
+    let clips = animator_clips(&timeline);
+    let glyph = clips[0].0;
+    assert!(clips.iter().all(|clip| clip.0 == glyph));
+    let entity = world
+        .query::<(Entity, &MobjectId)>()
+        .iter(&world)
+        .find_map(|(entity, id)| (id.0 == glyph).then_some(entity))
+        .unwrap();
+    timeline.add_keyframe(0.0, WorldSnapshot::capture(&mut world));
+    for (time, opacity, mask) in [
+        (0.25, 1.0, false),
+        (1.0, 1.0, true),
+        (1.75, 0.0, false),
+        (3.25, 1.0, false),
+        (0.25, 1.0, false),
+    ] {
+        timeline.seek(&mut world, time);
+        assert_eq!(
+            world.get::<Opacity>(entity).unwrap().0,
+            opacity,
+            "at {time}"
+        );
+        assert_eq!(world.get::<ClipMask>(entity).is_some(), mask, "at {time}");
+        if !mask {
+            assert_eq!(
+                world.get::<SpatialTransform>(entity).unwrap().scale,
+                DVec3::ONE
+            );
+        }
+    }
+}

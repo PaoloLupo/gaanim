@@ -4245,11 +4245,21 @@ def validate_text_animator_contract(module) -> list[str]:
             if not isinstance(build(style, by="word", order="random", seed=4), module.Anim):
                 failures.append(f"{style} must build an Anim")
     circle = scene.geometry.circle(1.0)
-    for style in ("slide", "fly", "wipe", "zoom", "pop", "bounce", "spin", "blur"):
+    for style in ("slide", "fly", "wipe", "zoom", "pop", "bounce", "spin", "blur", "iris", "split", "blinds"):
         args = (module.Direction.LEFT,) if style in ("slide", "fly", "wipe") else ()
         for side in ("in", "out"):
             anim = getattr(circle.animate, f"{style}_{side}")(*args)
             scene.play(anim.duration(0.4))
+    scene.play(circle.animate.blinds_in(4, axis="x"))
+    scene.play(circle.animate.split_out("y"))
+    term = title.words[0]
+    for style in ("fade", "wipe", "from_below", "slide_right", "scatter", "pop"):
+        options = {} if style in ("wipe", "from_below") else dict(by="grapheme", order="center", seed=3)
+        for build in (term.animate.reveal, term.animate.conceal):
+            if not isinstance(build(style, **options), module.Anim):
+                failures.append(f"selection {style} must build an Anim")
+    scene.play(term.animate.reveal("pop", by="grapheme", stagger=0.12))
+    scene.play(term.animate.conceal("slide_down", mask=False))
     scene.play(title.animate.blur_out(by="word"))
     rejected = (
         (ValueError, lambda: title.animate.conceal(order="sideways")),
@@ -4257,13 +4267,19 @@ def validate_text_animator_contract(module) -> list[str]:
         (ValueError, lambda: circle.animate.fade_out_to(module.Direction.LEFT, -1)),
         (ValueError, lambda: circle.animate.shrink_to_point(float("nan"), 1)),
         (ValueError, lambda: circle.animate.opacity(0.5).pop_in()),
-        (TypeError, lambda: title.words[0].animate.reveal("fade", order="center")),
+        (ValueError, lambda: circle.animate.split_in("z")),
+        (ValueError, lambda: circle.animate.blinds_in(1)),
+        (ValueError, lambda: circle.animate.blinds_out(129)),
+        (ValueError, lambda: term.animate.conceal("unknown")),
+        (ValueError, lambda: term.animate.reveal("fade", order="sideways")),
+        (ValueError, lambda: term.animate.conceal("pop", stagger=-1)),
+        (TypeError, lambda: term.animate.reveal("wipe", order="center")),
         (ValueError, lambda: title.animator(shape="wobble")),
         (ValueError, lambda: title.animator(by="sentence")),
         (ValueError, lambda: wave.set(opacity=2.0)),
         (ValueError, lambda: title.animate.reveal(style="wipe")),
         (ValueError, lambda: title.animate.blur_in(sigma=-1.0)),
-        (TypeError, lambda: title.words[0].animate.reveal("fade", by="word")),
+        (TypeError, lambda: term.animate.conceal("from_below", by="word")),
         (TypeError, lambda: circle.animate.blur_in(by="word")),
         (ValueError, lambda: title.animate.opacity(0.5).tracking(0.2)),
     )

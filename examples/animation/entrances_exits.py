@@ -174,6 +174,21 @@ pairs([
      lambda a: a.grow_from_point(px, py), lambda a: a.shrink_to_point(px, py)),
 ])
 
+# One mask spans all the children of each word or group.
+def lettering(zone):
+    return scene.text("Open", size=0.78).move_to(*zone.center)
+
+
+scene.segment("masks")
+pairs([
+    ("iris_in() / iris_out()", lettering, lambda a: a.iris_in(), lambda a: a.iris_out()),
+    ('split_in("x") / split_out("x")', trio, lambda a: a.split_in("x"), lambda a: a.split_out("x")),
+    ('split_in("y") / split_out("y")', lettering, lambda a: a.split_in("y"), lambda a: a.split_out("y")),
+    ("blinds_in(4) / blinds_out(4)", lettering, lambda a: a.blinds_in(4), lambda a: a.blinds_out(4)),
+    ('blinds_in(6, axis="x") / blinds_out(6, axis="x")', card,
+     lambda a: a.blinds_in(6, axis="x"), lambda a: a.blinds_out(6, axis="x")),
+])
+
 if snapshots := os.environ.get("GAANIM_SNAPSHOTS"):
     # Early, mid-way and settled in the three entrance segments, then the
     # exits held, mid-way and gone.

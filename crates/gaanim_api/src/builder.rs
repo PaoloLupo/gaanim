@@ -1277,7 +1277,7 @@ pub struct SceneBuilder<'w, 's, 'a> {
     pub(crate) group_pivots: HashMap<ObjectId, DVec3>,
     /// Objects an animation has shown or faded: a later fade-in is no
     /// longer their entry, so it does not hide them before it.
-    entered: HashSet<ObjectId>,
+    pub(crate) entered: HashSet<ObjectId>,
     /// The instant of the last stop: what changes the frame at that instant
     /// afterwards comes [`STOP_REST`] after it, so the stop shows what was
     /// made before it.
@@ -1324,7 +1324,7 @@ pub(crate) struct RunTimeCameraHolds(pub Vec<RunTimeHold>);
 
 /// The opacity an entrance shows `target` at: its `current` one, or the one
 /// it had before it faded out; 1 for an object that never had one.
-fn shown_opacity(faded: &HashMap<ObjectId, f32>, target: ObjectId, current: f32) -> f32 {
+pub(crate) fn shown_opacity(faded: &HashMap<ObjectId, f32>, target: ObjectId, current: f32) -> f32 {
     if current > 0.0 {
         return current;
     }
@@ -3448,6 +3448,26 @@ impl<'w, 's, 'a> SceneBuilder<'w, 's, 'a> {
                                 scale_factor: 1.0,
                             },
                             RateFunc::ThereAndBack,
+                            0.0,
+                        ),
+                        TextSelectionEffect::ConcealFade => {
+                            (AnimationType::FadeOut, RateFunc::Smooth, 0.0)
+                        }
+                        TextSelectionEffect::ConcealWipe => (
+                            AnimationType::Unwrite {
+                                config: Default::default(),
+                            },
+                            RateFunc::Smooth,
+                            0.0,
+                        ),
+                        TextSelectionEffect::ConcealFromBelow => (
+                            AnimationType::Appearance {
+                                style: crate::anim::Appearance::FadeShift(DVec3::new(
+                                    0.0, 0.24, 0.0,
+                                )),
+                                exit: true,
+                            },
+                            RateFunc::Smooth,
                             0.0,
                         ),
                         TextSelectionEffect::RevealFade => {

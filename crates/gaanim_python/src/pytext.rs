@@ -755,10 +755,32 @@ impl PyTextSelectionAnimation {
         })
     }
 
-    #[pyo3(signature = (style="fade"))]
-    fn reveal(&self, style: &str) -> PyResult<PyCanvasAnim> {
+    #[pyo3(signature = (style="fade", *, by=None, mask=None, stagger=None, order=None, seed=None))]
+    fn reveal(
+        &self,
+        style: &str,
+        by: Option<&str>,
+        mask: Option<bool>,
+        stagger: Option<f64>,
+        order: Option<&str>,
+        seed: Option<u64>,
+    ) -> PyResult<PyCanvasAnim> {
         self.proxy()
-            .reveal(Some(style), None, None, None, None, None)
+            .selection_preset(style, by, mask, stagger, order, seed, false)
+    }
+
+    #[pyo3(signature = (style="fade", *, by=None, mask=None, stagger=None, order=None, seed=None))]
+    fn conceal(
+        &self,
+        style: &str,
+        by: Option<&str>,
+        mask: Option<bool>,
+        stagger: Option<f64>,
+        order: Option<&str>,
+        seed: Option<u64>,
+    ) -> PyResult<PyCanvasAnim> {
+        self.proxy()
+            .selection_preset(style, by, mask, stagger, order, seed, true)
     }
 
     #[pyo3(signature = (label="", *, above=false))]

@@ -8024,6 +8024,12 @@ fn appearance_presets_restore_pose_and_opacity_across_seeks() {
         Appearance::Spin,
         Appearance::Zoom,
         Appearance::Wipe(DVec3::Y),
+        Appearance::Iris,
+        Appearance::Split { vertical: false },
+        Appearance::Blinds {
+            vertical: true,
+            bands: 6,
+        },
         Appearance::Blur(0.3),
     ] {
         let mut canvas = SceneModel::new(640, 360);

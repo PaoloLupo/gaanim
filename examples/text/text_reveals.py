@@ -148,6 +148,25 @@ table([
     ('blur_out(by="word")', scene.text(SHORT, size=SIZE), lambda text: text.animate.blur_out(by="word", stagger=0.18)),
 ], columns=("3fr", "1fr"), wait=HOLD)
 
+# Hold the surrounding words in place as the selected word comes and goes.
+scene.segment("fragments")
+grid = scene.layout.zones(
+    Zones.grid(rows=4, columns=["5fr", "2fr"], column_gap="48px", padding="page_padding")
+)
+incoming, outgoing = [], []
+for index, style in enumerate(["pop", "slide_up", "rotate", "scatter"]):
+    label = f'term.animate.reveal("{style}", by="grapheme")'
+    scene.text(label, role="code").place(grid[2 * index], anchor="right")
+    phrase = scene.text("Make every move", size=SIZE).place(grid[2 * index + 1], anchor="left")
+    term = phrase.words[1].fill(accent)
+    incoming.append(term.animate.reveal(style, by="grapheme", stagger=0.12).duration(DURATION))
+    outgoing.append(term.animate.conceal(style, by="grapheme", order="reverse", stagger=0.12).duration(DURATION))
+scene.wait(HOLD)
+scene.play(incoming)
+scene.wait(HOLD)
+scene.play(outgoing)
+scene.wait(HOLD)
+
 STEP = DURATION + HOLD
 if snapshots := os.environ.get("GAANIM_SNAPSHOTS"):
     scene.snapshots(snapshots, [

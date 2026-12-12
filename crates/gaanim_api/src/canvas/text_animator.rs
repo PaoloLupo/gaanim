@@ -148,6 +148,8 @@ pub enum TextAnimatorKind {
 /// the scene compiles.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TextAnimatorSpec {
+    /// Restrict the sweep to the matching glyphs before assigning timing slots.
+    pub selection: Option<(String, Option<usize>)>,
     pub kind: TextAnimatorKind,
     pub shape: SelectorShape,
     pub order: DrawOrder,
@@ -342,6 +344,7 @@ fn spec_for(
     let (unit_chars, line_chars, align) =
         text_units(&spec, unit).ok_or(TextAnimatorError::NotText(operation))?;
     Ok(TextAnimatorSpec {
+        selection: None,
         kind,
         shape,
         order,
@@ -468,12 +471,26 @@ impl Anim {
         out: TextAnimatorOut,
         rate_func: RateFunc,
     ) -> Result<Self, TextAnimatorError> {
-        let spec = self
-            .property_spec
-            .as_ref()
-            .ok_or(TextAnimatorError::NotText(operation))?;
-        let spec = spec_for(
-            spec,
+        let (source, selection) = match &self.inner.anim_type {
+            AnimationType::TextSelectionProperties {
+                fragment,
+                occurrence,
+                properties,
+            } if properties.is_empty() && matches!(operation, "reveal" | "conceal") => {
+                let source = self.owner.as_ref().and_then(|owner| {
+                    owner
+                        .lock()
+                        .expect("canvas state poisoned")
+                        .object_specs
+                        .get(&self.inner.target)
+                        .cloned()
+                });
+                (source, Some((fragment.clone(), *occurrence)))
+            }
+            _ => (self.property_spec.clone(), None),
+        };
+        let mut spec = spec_for(
+            &source.ok_or(TextAnimatorError::NotText(operation))?,
             kind,
             unit,
             SelectorShape::Ramp,
@@ -481,6 +498,7 @@ impl Anim {
             out,
             operation,
         )?;
+        spec.selection = selection;
         self.inner.anim_type = AnimationType::TextAnimator(Box::new(spec));
         self.inner.rate_func = rate_func;
         Ok(self)
@@ -618,7 +636,10 @@ impl TextAnimatorSpec {
         ]
         .into_iter()
         .filter(|(present, _)| *present)
-        .map(|(_, name)| format!("glyphs:{name}"))
+        .map(|(_, name)| match &self.selection {
+            Some((fragment, occurrence)) => format!("text:{fragment}:{occurrence:?}:{name}"),
+            None => format!("glyphs:{name}"),
+        })
         .collect()
     }
 
@@ -944,10 +965,31 @@ impl SceneBuilder<'_, '_, '_> {
             }
             return;
         }
-        let Some(layout) = self.text_glyph_layout(anim.target, &spec) else {
+        let Some(mut layout) = self.text_glyph_layout(anim.target, &spec) else {
             tracing::warn!("text animations require a Text target with visible glyphs");
             return;
         };
+        if let Some((fragment, occurrence)) = &spec.selection {
+            let selected: std::collections::HashSet<_> = self
+                .select_occurrence(
+                    crate::builder::MobjectRef { id: anim.target },
+                    fragment,
+                    *occurrence,
+                )
+                .child_ids
+                .into_iter()
+                .collect();
+            // Retain the full row geometry for masked slides. Empty units
+            // outside the fragment must not consume stagger slots.
+            layout.units.retain_mut(|members| {
+                members.retain(|&glyph| selected.contains(&layout.ids[glyph]));
+                !members.is_empty()
+            });
+            if layout.units.is_empty() {
+                tracing::warn!("text animation could not resolve fragment '{fragment}'");
+                return;
+            }
+        }
         let world = self.get_world_transform(anim.target).to_affine_2d();
         let coefficients = world.as_coeffs();
         let x_scale = coefficients[0].hypot(coefficients[1]).max(1.0e-12);
@@ -1097,7 +1139,13 @@ impl SceneBuilder<'_, '_, '_> {
                     };
                 }
                 let moves = target != rest;
-                let rest_opacity = state.opacity;
+                let selected = spec.selection.is_some();
+                let first_entry = !selected || self.entered.insert(id);
+                let rest_opacity = if selected && !exit {
+                    crate::builder::shown_opacity(&self.faded_opacities, id, state.opacity)
+                } else {
+                    state.opacity
+                };
                 let rest_fill = match &state.fill {
                     Some(Brush::Solid(color)) => Some(*color),
                     _ => None,
@@ -1129,6 +1177,12 @@ impl SceneBuilder<'_, '_, '_> {
                         to: opacity,
                     });
                 }
+                if selected && out.opacity.is_none() && rest_opacity != state.opacity {
+                    lenses.push(PropertyLensSpec::Opacity {
+                        from: rest_opacity,
+                        to: rest_opacity,
+                    });
+                }
                 let color = out.color.zip(rest_fill);
                 if let Some((to, from)) = color {
                     lenses.push(PropertyLensSpec::FillColor { from, to });
@@ -1154,7 +1208,7 @@ impl SceneBuilder<'_, '_, '_> {
 
                 // Entry sweeps hold their first frame until they start, as
                 // fade_in and write do.
-                if initial.abs() > INFLUENCE_EPSILON {
+                if first_entry && initial.abs() > INFLUENCE_EPSILON {
                     let mut commands = self.commands.entity(entity);
                     if moves {
                         commands.insert(lerp_transform(&rest, &target, initial));
@@ -1233,32 +1287,67 @@ impl SceneBuilder<'_, '_, '_> {
                 }
 
                 let state = self.states.get_mut(id).expect("glyph state exists");
-                if moves {
-                    state.transform = lerp_transform(&rest, &target, final_influence);
-                }
-                if let Some(opacity) = out.opacity {
-                    state.opacity =
-                        rest_opacity + (opacity - rest_opacity) * final_influence as f32;
-                }
-                if let Some((to, from)) = color {
-                    state.fill = Some(Brush::Solid(gaanim_core::interpolate_color(
-                        from,
-                        to,
-                        final_influence,
-                    )));
-                }
-                if let Some(lens) = &blur {
-                    let effects = EffectState {
-                        blur: lens.blur_at(final_influence),
-                        ..rest_effects
-                    };
-                    if effects == EffectState::default() {
-                        self.effects.remove(&id);
-                    } else {
-                        self.effects.insert(id, effects);
+                // A concealed selection can re-enter in a different style.
+                // Hide it at the endpoint and return its geometry and effects
+                // to rest, including masks that are absent from snapshots.
+                if selected && exit && final_influence >= 1.0 - INFLUENCE_EPSILON {
+                    if rest_opacity > 0.0 {
+                        self.faded_opacities.insert(id, rest_opacity);
+                    }
+                    state.opacity = 0.0;
+                    let reset = RateFunc::Sampled(Arc::from([0.0]));
+                    for lens in lenses
+                        .iter()
+                        .filter(|lens| !matches!(lens, PropertyLensSpec::Opacity { .. }))
+                        .cloned()
+                        .chain(std::iter::once(PropertyLensSpec::Opacity {
+                            from: 0.0,
+                            to: 0.0,
+                        }))
+                    {
+                        self.timeline.add_clip(
+                            track,
+                            start + anim.duration,
+                            0.0,
+                            ClipPayload::Animation(AnimationSpec {
+                                target: id,
+                                lens,
+                                rate_func: reset.clone(),
+                                delay: 0.0,
+                                label: label.clone(),
+                            }),
+                        );
+                    }
+                } else {
+                    if moves {
+                        state.transform = lerp_transform(&rest, &target, final_influence);
+                    }
+                    if selected {
+                        state.opacity = rest_opacity;
+                    }
+                    if let Some(opacity) = out.opacity {
+                        state.opacity =
+                            rest_opacity + (opacity - rest_opacity) * final_influence as f32;
+                    }
+                    if let Some((to, from)) = color {
+                        state.fill = Some(Brush::Solid(gaanim_core::interpolate_color(
+                            from,
+                            to,
+                            final_influence,
+                        )));
+                    }
+                    if let Some(lens) = &blur {
+                        let effects = EffectState {
+                            blur: lens.blur_at(final_influence),
+                            ..rest_effects
+                        };
+                        if effects == EffectState::default() {
+                            self.effects.remove(&id);
+                        } else {
+                            self.effects.insert(id, effects);
+                        }
                     }
                 }
-
                 for lens in lenses {
                     self.timeline.add_clip(
                         track,

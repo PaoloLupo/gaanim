@@ -645,6 +645,72 @@ scene.render()
   none,
 )
 
+Las máscaras de iris, división y persiana recortan el objeto sin moverlo.
+En un grupo o una palabra, los elementos comparten una sola abertura.
+Estos efectos sustituyen el recorte anterior. Al terminar, se retira la
+máscara y el objeto conserva su posición para la siguiente entrada.
+
+```python
+from gaanim import Scene
+
+scene = Scene()
+titulo = scene.text("Horizonte", role="title")
+scene.play(titulo.animate.iris_in().duration(0.8))
+scene.wait(0.5)
+scene.play(titulo.animate.blinds_out(5, axis="x").duration(0.7))
+scene.play(titulo.animate.split_in("y").duration(0.6))
+scene.wait(0.5)
+scene.render()
+```
+
+#api-entry(
+  name: "Anim.iris_in",
+  kind: "method",
+  signature: "iris_in() -> Anim",
+  returns: (type: "Anim", desc: [Un círculo crece desde el centro de la caja del objeto hasta descubrir sus esquinas.]),
+  none,
+)
+
+#api-entry(
+  name: "Anim.iris_out",
+  kind: "method",
+  signature: "iris_out() -> Anim",
+  returns: (type: "Anim", desc: [El círculo se cierra hacia el centro y deja el objeto oculto.]),
+  none,
+)
+
+#api-entry(
+  name: "Anim.split_in",
+  kind: "method",
+  signature: "split_in(axis=\"x\") -> Anim",
+  returns: (type: "Anim", desc: [Una abertura central crece a izquierda y derecha con `axis="x"` o hacia arriba y abajo con `axis="y"`. Otro eje lanza `ValueError`.]),
+  none,
+)
+
+#api-entry(
+  name: "Anim.split_out",
+  kind: "method",
+  signature: "split_out(axis=\"x\") -> Anim",
+  returns: (type: "Anim", desc: [Los dos bordes se cierran hacia el centro siguiendo el eje `"x"` o `"y"`. Otro eje lanza `ValueError`.]),
+  none,
+)
+
+#api-entry(
+  name: "Anim.blinds_in",
+  kind: "method",
+  signature: "blinds_in(bands=6, *, axis=\"y\") -> Anim",
+  returns: (type: "Anim", desc: [Abre cada franja desde su centro. Con `axis="y"` las franjas son horizontales y con `axis="x"` son verticales. Un eje distinto o un número de franjas fuera de 2 a 128 lanza `ValueError`.]),
+  none,
+)
+
+#api-entry(
+  name: "Anim.blinds_out",
+  kind: "method",
+  signature: "blinds_out(bands=6, *, axis=\"y\") -> Anim",
+  returns: (type: "Anim", desc: [Cierra cada franja hacia su propio centro. Usa el mismo eje y número de franjas que en `blinds_in` para invertir la apertura. Un eje distinto de `"x"` o `"y"` o un número de franjas fuera de 2 a 128 lanza `ValueError`.]),
+  none,
+)
+
 #api-entry(
   name: "Anim.write",
   kind: "method",

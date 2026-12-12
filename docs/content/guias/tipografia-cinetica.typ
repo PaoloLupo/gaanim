@@ -122,9 +122,14 @@ scene.play(lineas.animate.conceal(by="line", style="slide_up", stagger=0.15).dur
 scene.render()
 ```
 
-Sobre una selección (`ecuacion["rhs"].animate.reveal("from_below")`),
-`reveal` hace aparecer solo esos glifos con `"fade"`, `"wipe"` o
-`"from_below"`; lo verás en la sección «Marcar y anotar», más abajo.
+Para destacar una palabra sin mover la frase, usa `frase.words[1].animate`.
+Con `reveal("pop", by="grapheme", order="center")` la palabra se arma desde
+el centro. Con `conceal("slide_down", by="grapheme", order="reverse")` se
+oculta empezando por la última letra. Las letras de las demás palabras
+conservan su sitio y no cuentan para el intervalo entre unidades.
+
+También puedes animar un término de una ecuación como un solo bloque con
+`"wipe"` o `"from_below"`. Ver «Marcar y anotar» más abajo.
 
 == El animador de rango
 

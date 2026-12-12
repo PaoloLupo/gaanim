@@ -2870,6 +2870,17 @@ impl Anim {
         })
     }
 
+    /// Hide a selection with the counterpart of its fragment reveal.
+    pub fn conceal(self, style: crate::canvas::ops::FragmentRevealStyle) -> Self {
+        use crate::anim::TextSelectionEffect;
+        use crate::canvas::ops::FragmentRevealStyle;
+        self.selection_effect(match style {
+            FragmentRevealStyle::Fade => TextSelectionEffect::ConcealFade,
+            FragmentRevealStyle::Wipe => TextSelectionEffect::ConcealWipe,
+            FragmentRevealStyle::FromBelow => TextSelectionEffect::ConcealFromBelow,
+        })
+    }
+
     /// Draw a brace under (or over) the selection with an optional label.
     pub fn brace(self, label: impl Into<String>, above: bool) -> Self {
         self.selection_effect(crate::anim::TextSelectionEffect::Brace {
