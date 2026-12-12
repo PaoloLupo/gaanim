@@ -267,6 +267,31 @@ pub enum Appearance {
         grain: f64,
         seed: u32,
     },
+    /// Each cell splits into two independently spinning triangular shards.
+    Shatter {
+        columns: u8,
+        rows: u8,
+        spread: f64,
+        seed: u32,
+    },
+    /// Staggered rectangular tiles approach from scattered positions.
+    Assemble {
+        columns: u8,
+        rows: u8,
+        spread: f64,
+        seed: u32,
+    },
+    /// Grains of the original ink drift along this scene-space offset.
+    Dust {
+        offset: DVec3,
+        grain: f64,
+        seed: u32,
+    },
+    /// A wave of four-point glints over the ink, sized in scene units.
+    Sparkle {
+        size: f64,
+        seed: u32,
+    },
     /// Short seeded pulses of the drawable's authored opacity.
     Flicker {
         flashes: u8,
@@ -1094,6 +1119,10 @@ impl AnimationType {
                     Appearance::Glitch { .. }
                     | Appearance::Pixelate(_)
                     | Appearance::Dissolve { .. }
+                    | Appearance::Shatter { .. }
+                    | Appearance::Assemble { .. }
+                    | Appearance::Dust { .. }
+                    | Appearance::Sparkle { .. }
                     | Appearance::Flicker { .. } => return RateFunc::Linear,
                     Appearance::Pop | Appearance::Swing { .. } => EasingCurve::Back,
                     Appearance::Bounce => EasingCurve::Bounce,

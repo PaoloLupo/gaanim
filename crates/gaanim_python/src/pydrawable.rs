@@ -308,6 +308,10 @@ impl PyCanvasAnim {
                 | Appearance::Pixelate(_)
                 | Appearance::Dissolve { .. }
                 | Appearance::Flicker { .. }
+                | Appearance::Shatter { .. }
+                | Appearance::Assemble { .. }
+                | Appearance::Dust { .. }
+                | Appearance::Sparkle { .. }
         ) && !style.uses_clip()
         {
             self.require_transformable()?;
@@ -346,12 +350,66 @@ impl PyCanvasAnim {
                     "cell size must be between 1 and 1080",
                 ));
             }
+            Appearance::Shatter {
+                columns,
+                rows,
+                spread,
+                ..
+            }
+            | Appearance::Assemble {
+                columns,
+                rows,
+                spread,
+                ..
+            } => {
+                if !(1..=64).contains(&(u16::from(columns) * u16::from(rows))) {
+                    return Err(PyValueError::new_err("expected 1 to 64 grid cells"));
+                }
+                if !spread.is_finite() || spread < 0.0 {
+                    return Err(PyValueError::new_err(
+                        "spread must be finite and non-negative",
+                    ));
+                }
+            }
+            Appearance::Sparkle { size, .. } if !size.is_finite() || size <= 0.0 => {
+                return Err(PyValueError::new_err("size must be finite and positive"));
+            }
             Appearance::Flicker { flashes, .. } if !(1..=32).contains(&flashes) => {
                 return Err(PyValueError::new_err("flashes must be between 1 and 32"));
             }
             _ => {}
         }
         self.appearance(name, style, exit)
+    }
+
+    fn dust_preset(
+        &self,
+        direction: Option<PyDirection>,
+        distance: f64,
+        grain: f64,
+        seed: u32,
+        exit: bool,
+    ) -> PyResult<Self> {
+        use gaanim_layout::Direction;
+        if !grain.is_finite() || grain <= 0.0 {
+            return Err(PyValueError::new_err("grain must be finite and positive"));
+        }
+        let side = direction.unwrap_or(PyDirection(if exit {
+            Direction::Right
+        } else {
+            Direction::Left
+        }));
+        self.directional(
+            if exit { "dust_out" } else { "dust_in" },
+            &side,
+            distance,
+            |offset| Appearance::Dust {
+                offset,
+                grain,
+                seed,
+            },
+            exit,
+        )
     }
 
     fn box_pivot(pivot: Option<PyDirection>) -> PyResult<gaanim_core::glam::DVec3> {
@@ -1663,6 +1721,86 @@ impl PyCanvasAnim {
     #[pyo3(signature = (flashes=3, *, seed=0))]
     fn flicker_out(&self, flashes: u8, seed: u32) -> PyResult<Self> {
         self.digital_preset("flicker_out", Appearance::Flicker { flashes, seed }, true)
+    }
+    #[pyo3(signature = (columns=5, rows=3, *, spread=1.5, seed=0))]
+    fn shatter_in(&self, columns: u8, rows: u8, spread: f64, seed: u32) -> PyResult<Self> {
+        self.digital_preset(
+            "shatter_in",
+            Appearance::Shatter {
+                columns,
+                rows,
+                spread,
+                seed,
+            },
+            false,
+        )
+    }
+    #[pyo3(signature = (columns=5, rows=3, *, spread=1.5, seed=0))]
+    fn shatter_out(&self, columns: u8, rows: u8, spread: f64, seed: u32) -> PyResult<Self> {
+        self.digital_preset(
+            "shatter_out",
+            Appearance::Shatter {
+                columns,
+                rows,
+                spread,
+                seed,
+            },
+            true,
+        )
+    }
+    #[pyo3(signature = (columns=6, rows=3, *, spread=1.2, seed=0))]
+    fn assemble_in(&self, columns: u8, rows: u8, spread: f64, seed: u32) -> PyResult<Self> {
+        self.digital_preset(
+            "assemble_in",
+            Appearance::Assemble {
+                columns,
+                rows,
+                spread,
+                seed,
+            },
+            false,
+        )
+    }
+    #[pyo3(signature = (columns=6, rows=3, *, spread=1.2, seed=0))]
+    fn assemble_out(&self, columns: u8, rows: u8, spread: f64, seed: u32) -> PyResult<Self> {
+        self.digital_preset(
+            "assemble_out",
+            Appearance::Assemble {
+                columns,
+                rows,
+                spread,
+                seed,
+            },
+            true,
+        )
+    }
+    #[pyo3(signature = (direction=None, distance=1.5, *, grain=0.035, seed=0))]
+    fn dust_in(
+        &self,
+        direction: Option<PyDirection>,
+        distance: f64,
+        grain: f64,
+        seed: u32,
+    ) -> PyResult<Self> {
+        self.dust_preset(direction, distance, grain, seed, false)
+    }
+    #[pyo3(signature = (direction=None, distance=1.5, *, grain=0.035, seed=0))]
+    fn dust_out(
+        &self,
+        direction: Option<PyDirection>,
+        distance: f64,
+        grain: f64,
+        seed: u32,
+    ) -> PyResult<Self> {
+        self.dust_preset(direction, distance, grain, seed, true)
+    }
+    #[pyo3(signature = (size=0.18, *, seed=0))]
+    fn sparkle_in(&self, size: f64, seed: u32) -> PyResult<Self> {
+        self.digital_preset("sparkle_in", Appearance::Sparkle { size, seed }, false)
+    }
+    #[pyo3(signature = (size=0.18, *, seed=0))]
+    fn sparkle_out(&self, size: f64, seed: u32) -> PyResult<Self> {
+        self.digital_preset("sparkle_out", Appearance::Sparkle { size, seed }, true)
     }
     fn spin_in(&self) -> PyResult<Self> {
         self.appearance("spin_in", Appearance::Spin, false)

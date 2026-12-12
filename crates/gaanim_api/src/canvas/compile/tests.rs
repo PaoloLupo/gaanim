@@ -8054,6 +8054,24 @@ fn appearance_presets_restore_pose_and_opacity_across_seeks() {
             seed: 12,
         },
         Appearance::Pixelate(180.0),
+        Appearance::Shatter {
+            columns: 4,
+            rows: 3,
+            spread: 1.0,
+            seed: 0,
+        },
+        Appearance::Assemble {
+            columns: 3,
+            rows: 2,
+            spread: 1.3,
+            seed: 7,
+        },
+        Appearance::Dust {
+            offset: DVec3::Y,
+            grain: 0.03,
+            seed: 1,
+        },
+        Appearance::Sparkle { size: 0.2, seed: 4 },
         Appearance::Dissolve {
             grain: 48.0,
             seed: u32::MAX,
@@ -8175,6 +8193,68 @@ fn digital_appearance_preserves_authored_passes_and_restores_on_seek() {
                 .collect();
             assert_eq!(values, [amount, 42.0, 0x5678 as f64, 0x1234 as f64]);
         }
+    }
+}
+
+#[test]
+fn particle_appearance_reverses_and_releases_the_padded_texture() {
+    use crate::anim::Appearance;
+    use gaanim_renderer::object_effects::ShaderEffect;
+    for style in [
+        Appearance::Shatter {
+            columns: 4,
+            rows: 3,
+            spread: 1.0,
+            seed: 9,
+        },
+        Appearance::Assemble {
+            columns: 3,
+            rows: 2,
+            spread: 1.3,
+            seed: 9,
+        },
+        Appearance::Dust {
+            offset: DVec3::Y,
+            grain: 0.03,
+            seed: 9,
+        },
+        Appearance::Sparkle { size: 0.2, seed: 9 },
+    ] {
+        let mut canvas = SceneModel::new(640, 360);
+        let card = canvas.rect(2.0, 1.0);
+        canvas.wait(0.5);
+        canvas.play(vec![card.animate().appearance(style, false).duration(1.0)]);
+        canvas.wait(0.5);
+        canvas.play(vec![card.animate().appearance(style, true).duration(1.0)]);
+        canvas.wait(0.5);
+        let (mut world, mut timeline) = compiled_world(&canvas);
+        let mut sample = |time| {
+            timeline.seek(&mut world, time);
+            let mut query = world.query::<&ShaderEffect>();
+            query.iter(&world).next().map(|effect| {
+                assert!(effect.margin > 0.0);
+                assert_eq!(effect.post.passes.len(), 1);
+                let pass = &effect.post.passes[0];
+                let values: Vec<_> = pass
+                    .values
+                    .iter()
+                    .map(|v| v.constant_value().unwrap())
+                    .collect();
+                assert_eq!(values[6], effect.margin);
+                assert_eq!(values[1], 9.0);
+                if matches!(style, Appearance::Dust { .. }) {
+                    assert_eq!(&values[10..], &[0.0, -1.0]);
+                }
+                values
+            })
+        };
+        let entry = sample(0.75).unwrap();
+        assert_eq!(entry[0], 0.75);
+        assert_eq!(sample(1.5), None);
+        assert_eq!(sample(2.75).unwrap(), entry);
+        assert_eq!(sample(0.25), None);
+        assert_eq!(sample(0.75).unwrap(), entry);
+        assert_eq!(sample(3.25), None);
     }
 }
 

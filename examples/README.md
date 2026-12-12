@@ -132,7 +132,7 @@ Easing, keyframes, timing, motion paths and procedural motion.
 | Example | Description |
 | --- | --- |
 | [Easings](animation/easings.py) | Every Easing preset, curve family, overshoot mode, spring and shaping factory, racing side by side. |
-| [Entrances exits](animation/entrances_exits.py) | Paired entrances and exits with glitch, pixelation, dissolve, flicker, flips, elastic scaling, rolling, swinging, masks, slides, flights, blur, zoom, pop, bounce, spin, fades, drawing and growth. |
+| [Entrances exits](animation/entrances_exits.py) | Paired entrances and exits for text and shapes, including flying shards, assembling tiles, dust, sparkles, digital effects, flips, rolling, swinging, masks, fades, drawing and growth. |
 | [Properties](animation/properties.py) | Every property target of drawable.animate: position, transforms, style, polygon points and custom animations computed by your own function. |
 | [Keyframes](animation/keyframes.py) | Keyframes on every channel, an easing per segment between stops, and linear versus Catmull-Rom paths through the stops. |
 | [Timing](animation/timing.py) | Repeats and loops, parallel, sequence and stagger, reshaping a composition's time, and staggered waves and distributed values from every origin. |

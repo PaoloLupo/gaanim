@@ -4250,7 +4250,10 @@ def validate_text_animator_contract(module) -> list[str]:
         for side in ("in", "out"):
             anim = getattr(circle.animate, f"{style}_{side}")(*args)
             scene.play(anim.duration(0.4))
-    for style in ("flip", "elastic", "roll", "swing", "glitch", "pixelate", "dissolve", "flicker"):
+    for style in (
+        "flip", "elastic", "roll", "swing", "glitch", "pixelate", "dissolve", "flicker",
+        "shatter", "assemble", "dust", "sparkle",
+    ):
         for side in ("in", "out"):
             build = getattr(circle.animate, f"{style}_{side}")
             scene.play(build().duration(0.4))
@@ -4263,6 +4266,10 @@ def validate_text_animator_contract(module) -> list[str]:
     scene.play(caption.animate.pixelate_out(250))
     scene.play(caption.animate.dissolve_in(16, seed=2**32 - 1))
     scene.play(caption.animate.flicker_out(2, seed=6))
+    scene.play(caption.animate.shatter_in(8, 8, spread=0.8, seed=17).duration(0.7))
+    scene.play(caption.animate.dust_out(module.Direction.UP_RIGHT, 1.5, grain=0.05, seed=7))
+    scene.play(caption.animate.assemble_in(4, 3, spread=0, seed=5))
+    scene.play(caption.animate.sparkle_out(0.25, seed=2**32 - 1))
     scene.play(circle.animate.blinds_in(4, axis="x"))
     scene.play(circle.animate.split_out("y"))
     term = title.words[0]
@@ -4280,6 +4287,17 @@ def validate_text_animator_contract(module) -> list[str]:
         (ValueError, lambda: circle.animate.fade_out_to(module.Direction.LEFT, -1)),
         (ValueError, lambda: circle.animate.shrink_to_point(float("nan"), 1)),
         (ValueError, lambda: circle.animate.opacity(0.5).pop_in()),
+        (ValueError, lambda: circle.animate.shatter_in(0, 4)),
+        (ValueError, lambda: circle.animate.shatter_out(spread=-1)),
+        (ValueError, lambda: circle.animate.assemble_in(9, 8)),
+        (ValueError, lambda: circle.animate.assemble_out(spread=float("nan"))),
+        (ValueError, lambda: circle.animate.dust_in(module.Direction.custom(0, 0))),
+        (ValueError, lambda: circle.animate.dust_out(grain=0)),
+        (ValueError, lambda: circle.animate.dust_in(distance=-0.1)),
+        (ValueError, lambda: circle.animate.sparkle_in(0)),
+        (ValueError, lambda: circle.animate.sparkle_out(float("inf"))),
+        (OverflowError, lambda: circle.animate.shatter_out(seed=-1)),
+        (ValueError, lambda: circle.animate.opacity(0.5).assemble_in()),
         (ValueError, lambda: circle.animate.glitch_in(float("nan"))),
         (ValueError, lambda: circle.animate.glitch_out(1.1)),
         (ValueError, lambda: circle.animate.pixelate_in(0)),

@@ -33,6 +33,84 @@ fn dissolve_shader() -> PostProcessShader {
         .clone()
 }
 
+/// The shader works in scene units around the center of the input texture.
+/// Give it transparent space for the moving ink, including a rotating corner.
+fn fragments(style: Appearance, size: DVec3, exit: bool) -> DigitalLens {
+    static SHADER: OnceLock<PostProcessShader> = OnceLock::new();
+    let shader = SHADER.get_or_init(|| {
+        PostProcessShader::with_uniforms(
+            include_str!("fragments.wgsl"),
+            [
+                "hidden", "lo", "hi", "mode", "width", "height", "padding", "cols", "rows",
+                "amount", "dx", "dy",
+            ],
+        )
+        .expect("valid fragment shader")
+    });
+    let (mode, seed, margin, params) = match style {
+        Appearance::Shatter {
+            columns,
+            rows,
+            spread,
+            seed,
+        }
+        | Appearance::Assemble {
+            columns,
+            rows,
+            spread,
+            seed,
+        } => {
+            let shards = matches!(style, Appearance::Shatter { .. });
+            let cols = f64::from(columns.max(1));
+            let rows = f64::from(rows.max(1));
+            let corner = (size.x / cols).hypot(size.y / rows);
+            let reach = if shards {
+                spread * 1.35 + corner * 0.75
+            } else {
+                spread
+            };
+            (
+                if shards { 0.0 } else { 1.0 },
+                seed,
+                reach,
+                [cols, rows, spread, 0.0, 0.0],
+            )
+        }
+        Appearance::Dust {
+            offset,
+            grain,
+            seed,
+        } => {
+            // Image coordinates run downwards.
+            (
+                2.0,
+                seed,
+                offset.length() * 1.25 + grain,
+                [0.0, 0.0, grain, offset.x, -offset.y],
+            )
+        }
+        Appearance::Sparkle { size, seed } => (3.0, seed, size, [0.0, 0.0, size, 0.0, 0.0]),
+        _ => unreachable!("expected fragments or particles"),
+    };
+    let mut values = vec![
+        0.0,
+        (seed & 65535) as f64,
+        (seed >> 16) as f64,
+        mode,
+        size.x.max(1e-6),
+        size.y.max(1e-6),
+        margin,
+    ];
+    values.extend(params);
+    DigitalLens {
+        pass: PostProcessPass::constant(shader.clone(), &values).expect("fragment uniforms match"),
+        from: 0.0,
+        to: 1.0,
+        exit,
+        margin,
+    }
+}
+
 // The authored chain is installed after scheduling, so save it on the
 // first active frame. Never append a pass to a previous sample's chain.
 #[derive(bevy::prelude::Component)]
@@ -44,10 +122,11 @@ pub(super) struct DigitalLens {
     from: f64,
     to: f64,
     exit: bool,
+    margin: f64,
 }
 
 impl DigitalLens {
-    pub(super) fn new(style: Appearance, exit: bool) -> Self {
+    pub(super) fn new(style: Appearance, exit: bool, size: DVec3) -> Self {
         let (pass, from, to) = match style {
             Appearance::Glitch { intensity, seed } => {
                 // Keep the preset's floating-point hash in a small range
@@ -72,13 +151,14 @@ impl DigitalLens {
                 0.0,
                 1.0,
             ),
-            _ => unreachable!("only shader-based appearances have a digital lens"),
+            _ => return fragments(style, size, exit),
         };
         Self {
             pass: pass.expect("preset uniforms match"),
             from,
             to,
             exit,
+            margin: 0.0,
         }
     }
 }
@@ -115,6 +195,17 @@ impl AnimatableLens for DigitalLens {
         let mut pass = self.pass.clone();
         pass.values[0] =
             gaanim_animation::ScalarSource::constant(self.from + (self.to - self.from) * hidden);
+        if self.margin > 0.0 {
+            // An existing glow or outline belongs to the fragment, too.
+            if effect.margin > 0.0 {
+                for side in &mut pass.values[4..6] {
+                    *side = gaanim_animation::ScalarSource::constant(
+                        side.constant_value().unwrap() + 2.0 * effect.margin,
+                    );
+                }
+            }
+            effect.margin += self.margin;
+        }
         effect.post.passes.push(pass);
         target.insert(effect);
     }

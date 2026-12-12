@@ -313,8 +313,14 @@ impl SceneBuilder<'_, '_, '_> {
                 pin = bounds_edge_point(bounds, dir);
                 scale = 0.0;
             }
-            Appearance::Glitch { .. } | Appearance::Pixelate(_) | Appearance::Dissolve { .. } => {
-                let lens = digital::DigitalLens::new(style, exit);
+            Appearance::Glitch { .. }
+            | Appearance::Pixelate(_)
+            | Appearance::Dissolve { .. }
+            | Appearance::Shatter { .. }
+            | Appearance::Assemble { .. }
+            | Appearance::Dust { .. }
+            | Appearance::Sparkle { .. } => {
+                let lens = digital::DigitalLens::new(style, exit, bounds.size());
                 lenses.push((id, PropertyLensSpec::Dynamic(DynamicLens(Arc::new(lens)))));
             }
             Appearance::Flicker { .. } => {} // Changes only the opacity curve below.

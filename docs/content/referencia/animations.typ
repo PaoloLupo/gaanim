@@ -829,6 +829,111 @@ Un valor negativo o mayor que `4294967295` lanza `OverflowError`.
   none,
 )
 
+*Fragmentación y partículas*
+
+Para que cada trozo conserve una parte del dibujo, aplica la animación
+al texto, figura o grupo completo. `shatter` corta cada celda de una
+cuadrícula en dos triángulos que giran por separado. `assemble` conserva
+los rectángulos y escalona sus movimientos. Una cuadrícula de cinco
+columnas y tres filas produce hasta 30 triángulos o 15 rectángulos.
+Las partes transparentes del dibujo quedan vacías.
+
+```python
+from gaanim import Direction, Scene
+
+scene = Scene()
+word = scene.text("Luz", size=2.6).fill(scene.colors.accent)
+scene.play(word.animate.assemble_in(5, 3, spread=2, seed=8).duration(1.4))
+scene.wait(0.5)
+scene.play(word.animate.shatter_out(5, 3, spread=2, seed=5).duration(1.5))
+scene.play(word.animate.dust_in(Direction.LEFT, 2, grain=0.04, seed=6).duration(1.6))
+scene.wait(0.5)
+scene.play(word.animate.sparkle_out(0.28, seed=7).duration(1.4))
+scene.render()
+```
+
+`dust` mueve granos del propio dibujo y `sparkle` lo recorre con destellos.
+Estos efectos usan la textura del objeto durante la animación. Para emitir
+partículas que sigan vivas después de la salida, usa `scene.fx.particles`.
+
+Las distancias, radios y tamaños de grano se expresan en unidades de escena.
+La semilla `seed` elige un patrón reproducible. Un entero fuera de
+`[0, 4294967295]` lanza `OverflowError`. Para deshacer el recorrido de una
+entrada, repite los parámetros en la salida, incluida la dirección en
+`dust_out`. La duración predeterminada se puede cambiar con `.duration(...)`.
+
+#api-entry(
+  name: "Anim.shatter_in",
+  kind: "method",
+  signature: "shatter_in(columns=5, rows=3, *, spread=1.5, seed=0) -> Anim",
+  returns: (type: "Anim", desc: [Reconstruye el objeto a partir de fragmentos triangulares que giran.]),
+  desc: [`spread` controla la dispersión. `columns` y `rows` deben producir de 1 a 64 celdas. Una cuadrícula inválida o una dispersión negativa o no finita lanza `ValueError`. Un recuento fuera de `[0, 255]` lanza `OverflowError`.],
+  none,
+)
+
+#api-entry(
+  name: "Anim.shatter_out",
+  kind: "method",
+  signature: "shatter_out(columns=5, rows=3, *, spread=1.5, seed=0) -> Anim",
+  returns: (type: "Anim", desc: [Dispersa los fragmentos en arcos descendentes.]),
+  desc: [Admite los mismos parámetros, unidades y errores que `shatter_in`.],
+  none,
+)
+
+#api-entry(
+  name: "Anim.assemble_in",
+  kind: "method",
+  signature: "assemble_in(columns=6, rows=3, *, spread=1.2, seed=0) -> Anim",
+  returns: (type: "Anim", desc: [Encaja piezas rectangulares en momentos distintos.]),
+  desc: [Con `spread=0` cada pieza crece en su sitio. La cuadrícula admite de 1 a 64 celdas. Una cuadrícula inválida o una dispersión negativa o no finita lanza `ValueError`. Un recuento fuera de `[0, 255]` lanza `OverflowError`.],
+  none,
+)
+
+#api-entry(
+  name: "Anim.assemble_out",
+  kind: "method",
+  signature: "assemble_out(columns=6, rows=3, *, spread=1.2, seed=0) -> Anim",
+  returns: (type: "Anim", desc: [Suelta las piezas de forma escalonada y reduce su tamaño al alejarlas.]),
+  desc: [Admite los mismos parámetros, unidades y errores que `assemble_in`.],
+  none,
+)
+
+#api-entry(
+  name: "Anim.dust_in",
+  kind: "method",
+  signature: "dust_in(direction=None, distance=1.5, *, grain=0.035, seed=0) -> Anim",
+  returns: (type: "Anim", desc: [Forma el objeto con granos que llegan desde el lado indicado, por defecto la izquierda.]),
+  desc: [`distance` marca el alcance del desplazamiento en la dirección elegida y `grain` el tamaño de los granos. Una dirección nula, distancia negativa, grano no positivo o valor no finito lanza `ValueError`.],
+  none,
+)
+
+#api-entry(
+  name: "Anim.dust_out",
+  kind: "method",
+  signature: "dust_out(direction=None, distance=1.5, *, grain=0.035, seed=0) -> Anim",
+  returns: (type: "Anim", desc: [Dispersa los granos hacia el lado indicado, por defecto la derecha.]),
+  desc: [Admite los mismos parámetros, unidades y errores que `dust_in`.],
+  none,
+)
+
+#api-entry(
+  name: "Anim.sparkle_in",
+  kind: "method",
+  signature: "sparkle_in(size=0.18, *, seed=0) -> Anim",
+  returns: (type: "Anim", desc: [Revela el dibujo de izquierda a derecha con destellos de cuatro puntas.]),
+  desc: [`size` controla el radio de los destellos y su separación. Sus centros se sitúan sobre la tinta visible. Un tamaño no positivo o no finito lanza `ValueError`.],
+  none,
+)
+
+#api-entry(
+  name: "Anim.sparkle_out",
+  kind: "method",
+  signature: "sparkle_out(size=0.18, *, seed=0) -> Anim",
+  returns: (type: "Anim", desc: [Oculta el dibujo con destellos de derecha a izquierda.]),
+  desc: [Admite los mismos parámetros, unidades y errores que `sparkle_in`.],
+  none,
+)
+
 *Máscaras de entrada y salida*
 
 #api-entry(

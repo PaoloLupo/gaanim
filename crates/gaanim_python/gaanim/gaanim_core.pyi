@@ -2331,6 +2331,54 @@ class Anim:
         count, seed and error conditions as flicker_in.
         """
         ...
+    def shatter_in(self, columns: int = 5, rows: int = 3, *, spread: float = 1.5, seed: int = 0) -> Anim:
+        """Reunite rotating shards, two triangles per grid cell. Returns an Anim.
+        Use 1..64 cells in total and a finite non-negative spread in scene units.
+        Invalid grids or spreads raise ValueError. Grid counts must fit unsigned
+        bytes and the repeatable seed must fit uint32, otherwise OverflowError.
+        """
+        ...
+    def shatter_out(self, columns: int = 5, rows: int = 3, *, spread: float = 1.5, seed: int = 0) -> Anim:
+        """Scatter spinning triangular pieces along falling arcs. Returns an Anim.
+        Uses the grid, scene-unit spread, seed and errors of shatter_in.
+        """
+        ...
+    def assemble_in(self, columns: int = 6, rows: int = 3, *, spread: float = 1.2, seed: int = 0) -> Anim:
+        """Bring scattered rectangular tiles into place at staggered times.
+        Returns an Anim. Use 1..64 grid cells and a finite non-negative spread
+        in scene units or get ValueError. Counts outside uint8 and repeatable
+        seeds outside uint32 raise OverflowError.
+        """
+        ...
+    def assemble_out(self, columns: int = 6, rows: int = 3, *, spread: float = 1.2, seed: int = 0) -> Anim:
+        """Release the tiles one after another, shrinking them as they travel.
+        Returns an Anim with the units, ranges and errors of assemble_in.
+        """
+        ...
+    def dust_in(self, direction: Optional[Direction] = None, distance: float = 1.5, *, grain: float = 0.035, seed: int = 0) -> Anim:
+        """Gather particles of the drawable from the given side (left by default).
+        Distance and grain size are in scene units. A zero direction, negative
+        distance, non-positive grain or non-finite value raises ValueError.
+        Seeds outside uint32 raise OverflowError. Returns a chainable Anim.
+        """
+        ...
+    def dust_out(self, direction: Optional[Direction] = None, distance: float = 1.5, *, grain: float = 0.035, seed: int = 0) -> Anim:
+        """Blow the drawable into grains toward the given side (right by default).
+        Returns an Anim with the units, ranges and errors of dust_in.
+        """
+        ...
+    def sparkle_in(self, size: float = 0.18, *, seed: int = 0) -> Anim:
+        """Reveal from left to right with glints anchored to visible ink.
+        Size is the glint radius in scene units. A non-positive or non-finite
+        size raises ValueError. Seeds outside uint32 raise OverflowError.
+        Returns a chainable Anim.
+        """
+        ...
+    def sparkle_out(self, size: float = 0.18, *, seed: int = 0) -> Anim:
+        """Hide from right to left in a wave of four-point glints.
+        Returns an Anim with the radius, seed and errors of sparkle_in.
+        """
+        ...
     def spin_in(self) -> Anim:
         """Grow from zero over one counterclockwise turn about the pivot."""
         ...

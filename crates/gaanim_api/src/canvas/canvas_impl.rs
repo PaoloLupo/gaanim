@@ -1623,6 +1623,10 @@ fn animation_channels(anim: &Anim) -> Vec<String> {
                 Preset::Flip { .. }
                 | Preset::Glitch { .. }
                 | Preset::Dissolve { .. }
+                | Preset::Shatter { .. }
+                | Preset::Assemble { .. }
+                | Preset::Dust { .. }
+                | Preset::Sparkle { .. }
                 | Preset::Pixelate(_) => &["effect", "opacity"],
                 Preset::Flicker { .. } => &["opacity"],
                 Preset::Elastic { .. }

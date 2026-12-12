@@ -236,6 +236,31 @@ pairs([
     ("flicker_in() / flicker_out()", lettering, lambda a: a.flicker_in(), lambda a: a.flicker_out()),
 ])
 
+# Compare rotating shards with tiles that move at staggered times.
+scene.segment("fragments")
+pairs([
+    ("shatter_in() / shatter_out()", lettering,
+     lambda a: a.shatter_in(), lambda a: a.shatter_out()),
+    ("shatter_in(3, 2, seed=4) / shatter_out(3, 2)", card,
+     lambda a: a.shatter_in(3, 2, seed=4), lambda a: a.shatter_out(3, 2)),
+    ("assemble_in() / assemble_out()", lettering,
+     lambda a: a.assemble_in(), lambda a: a.assemble_out()),
+    ("assemble_in(4, 2) / assemble_out(4, 2)", card,
+     lambda a: a.assemble_in(4, 2), lambda a: a.assemble_out(4, 2)),
+])
+
+scene.segment("particles")
+pairs([
+    ("dust_in(LEFT) / dust_out(RIGHT)", lettering,
+     lambda a: a.dust_in(LEFT), lambda a: a.dust_out(RIGHT)),
+    ("dust_in(grain=0.08) / dust_out(grain=0.08)", card,
+     lambda a: a.dust_in(grain=0.08), lambda a: a.dust_out(grain=0.08)),
+    ("sparkle_in() / sparkle_out()", lettering,
+     lambda a: a.sparkle_in(), lambda a: a.sparkle_out()),
+    ("sparkle_in(0.24, seed=3) / sparkle_out(0.12)", trio,
+     lambda a: a.sparkle_in(0.24, seed=3), lambda a: a.sparkle_out(0.12)),
+])
+
 if snapshots := os.environ.get("GAANIM_SNAPSHOTS"):
     # Early, mid-way and settled in the three entrance segments, then the
     # exits held, mid-way and gone.

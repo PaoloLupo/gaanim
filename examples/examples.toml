@@ -334,7 +334,7 @@ description = "Every Easing preset, curve family, overshoot mode, spring and sha
 
 [[example]]
 path = "animation/entrances_exits.py"
-description = "Paired entrances and exits with glitch, pixelation, dissolve, flicker, flips, elastic scaling, rolling, swinging, masks, slides, flights, blur, zoom, pop, bounce, spin, fades, drawing and growth."
+description = "Paired entrances and exits for text and shapes, including flying shards, assembling tiles, dust, sparkles, digital effects, flips, rolling, swinging, masks, fades, drawing and growth."
 
 [[example]]
 path = "animation/properties.py"
