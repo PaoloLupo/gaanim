@@ -7,6 +7,8 @@ use gaanim_animation::{AnimatableLens, tween::DynamicLens};
 use gaanim_renderer::effects::{ClipMask, GaussianBlur};
 use std::sync::Arc;
 
+mod digital;
+
 /// Distance along a ray until the trailing edge clears the scene frame.
 fn flight(frame: Bounds3D, bounds: Bounds3D, direction: DVec3) -> DVec3 {
     let mut distance = f64::INFINITY;
@@ -311,6 +313,11 @@ impl SceneBuilder<'_, '_, '_> {
                 pin = bounds_edge_point(bounds, dir);
                 scale = 0.0;
             }
+            Appearance::Glitch { .. } | Appearance::Pixelate(_) | Appearance::Dissolve { .. } => {
+                let lens = digital::DigitalLens::new(style, exit);
+                lenses.push((id, PropertyLensSpec::Dynamic(DynamicLens(Arc::new(lens)))));
+            }
+            Appearance::Flicker { .. } => {} // Changes only the opacity curve below.
             Appearance::Blur(sigma) => {
                 for leaf in self.effect_targets(id) {
                     let normal = self.effects.get(&leaf).cloned().unwrap_or_default();
@@ -415,11 +422,16 @@ impl SceneBuilder<'_, '_, '_> {
         }
         let rate_func = match style {
             Appearance::FadeShift(_)
+            | Appearance::Glitch { .. }
+            | Appearance::Pixelate(_)
             | Appearance::Zoom
             | Appearance::Blur(_)
             | Appearance::Flip { .. }
             | Appearance::Roll { .. }
             | Appearance::Swing { .. } => anim.rate_func.clone(),
+            Appearance::Flicker { flashes, seed } => {
+                digital::flicker(&anim.rate_func, flashes, seed, exit)
+            }
             _ if exit => RateFunc::Steps(1),
             _ => RateFunc::SteppedJump {
                 count: 1,

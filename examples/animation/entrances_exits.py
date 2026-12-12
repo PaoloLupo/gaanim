@@ -214,6 +214,28 @@ pairs([
      lambda a: a.swing_in(LEFT, angle=-0.7), lambda a: a.swing_out(RIGHT)),
 ])
 
+# Each effect belongs to one drawable. The labels remain sharp.
+scene.segment("digital")
+pairs([
+    ("glitch_in() / glitch_out()", lettering, lambda a: a.glitch_in(), lambda a: a.glitch_out()),
+    ("pixelate_in() / pixelate_out()", lettering, lambda a: a.pixelate_in(), lambda a: a.pixelate_out()),
+    ("dissolve_in(seed=7) / dissolve_out(seed=7)", card,
+     lambda a: a.dissolve_in(seed=7), lambda a: a.dissolve_out(seed=7)),
+    ("flicker_in(2, seed=5) / flicker_out(2, seed=5)", trio,
+     lambda a: a.flicker_in(2, seed=5), lambda a: a.flicker_out(2, seed=5)),
+])
+
+scene.segment("digital_settings")
+pairs([
+    ("glitch_in(1, seed=4) / glitch_out(0.5)", card,
+     lambda a: a.glitch_in(1, seed=4), lambda a: a.glitch_out(0.5)),
+    ("pixelate_in(320) / pixelate_out(140)", star,
+     lambda a: a.pixelate_in(320), lambda a: a.pixelate_out(140)),
+    ("dissolve_in(100) / dissolve_out(24)", lettering,
+     lambda a: a.dissolve_in(100), lambda a: a.dissolve_out(24)),
+    ("flicker_in() / flicker_out()", lettering, lambda a: a.flicker_in(), lambda a: a.flicker_out()),
+])
+
 if snapshots := os.environ.get("GAANIM_SNAPSHOTS"):
     # Early, mid-way and settled in the three entrance segments, then the
     # exits held, mid-way and gone.

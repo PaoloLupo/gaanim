@@ -8049,6 +8049,19 @@ fn appearance_presets_restore_pose_and_opacity_across_seeks() {
             bands: 6,
         },
         Appearance::Blur(0.3),
+        Appearance::Glitch {
+            intensity: 0.7,
+            seed: 12,
+        },
+        Appearance::Pixelate(180.0),
+        Appearance::Dissolve {
+            grain: 48.0,
+            seed: u32::MAX,
+        },
+        Appearance::Flicker {
+            flashes: 3,
+            seed: 3,
+        },
     ] {
         let mut canvas = SceneModel::new(640, 360);
         let card = canvas.rect(2.0, 1.0).move_to(2.0, 1.0).opacity(0.4);
@@ -8106,6 +8119,61 @@ fn appearance_presets_restore_pose_and_opacity_across_seeks() {
                     "{style:?} at {time}"
                 );
             }
+        }
+    }
+}
+
+#[test]
+fn digital_appearance_preserves_authored_passes_and_restores_on_seek() {
+    use crate::anim::Appearance;
+    use gaanim_renderer::object_effects::ShaderEffect;
+    use gaanim_renderer::post_presets::PostPreset;
+    use gaanim_renderer::post_process::PostProcessPass;
+    let mut canvas = SceneModel::new(640, 360);
+    let grade =
+        PostProcessPass::constant(PostPreset::ColorGrade.shader(), &[0.2, 1.0, 0.0, 0.0]).unwrap();
+    let card = canvas.rect(2.0, 1.0).shader_effect(vec![grade], 0.3);
+    let dot = canvas.circle(0.3);
+    canvas.wait(0.5);
+    let style = Appearance::Dissolve {
+        grain: 42.0,
+        seed: 0x12345678,
+    };
+    canvas.play(vec![
+        card.animate().appearance(style, false).duration(1.0),
+        dot.animate()
+            .appearance(Appearance::Pixelate(220.0), false)
+            .duration(1.0),
+    ]);
+    canvas.wait(0.5);
+    canvas.play(vec![card.animate().appearance(style, true).duration(1.0)]);
+    canvas.wait(0.5);
+    let (mut world, mut timeline) = compiled_world(&canvas);
+    for (time, hidden, count) in [
+        (0.75, Some(0.75), 2),
+        (1.25, Some(0.25), 2),
+        (1.75, None, 1),
+        (2.75, Some(0.75), 1),
+        (0.25, None, 1),
+        (1.25, Some(0.25), 2),
+        (3.25, None, 1),
+    ] {
+        timeline.seek(&mut world, time);
+        let mut query = world.query::<&ShaderEffect>();
+        assert_eq!(query.iter(&world).count(), count, "at {time}");
+        let effect = query
+            .iter(&world)
+            .find(|effect| effect.margin == 0.3)
+            .unwrap();
+        assert_eq!(effect.post.passes.len(), 1 + usize::from(hidden.is_some()));
+        assert_eq!(effect.post.passes[0].values[0].constant_value(), Some(0.2));
+        if let Some(amount) = hidden {
+            let values: Vec<_> = effect.post.passes[1]
+                .values
+                .iter()
+                .map(|v| v.constant_value().unwrap())
+                .collect();
+            assert_eq!(values, [amount, 42.0, 0x5678 as f64, 0x1234 as f64]);
         }
     }
 }

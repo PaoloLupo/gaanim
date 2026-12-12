@@ -301,7 +301,15 @@ impl PyCanvasAnim {
             )));
         }
         self.require_effect_slot(name)?;
-        if !matches!(style, Appearance::Blur(_)) && !style.uses_clip() {
+        if !matches!(
+            style,
+            Appearance::Blur(_)
+                | Appearance::Glitch { .. }
+                | Appearance::Pixelate(_)
+                | Appearance::Dissolve { .. }
+                | Appearance::Flicker { .. }
+        ) && !style.uses_clip()
+        {
             self.require_transformable()?;
         }
         Ok(Self {
@@ -323,6 +331,26 @@ impl PyCanvasAnim {
             },
             Some(_) => return Err(PyValueError::new_err("bands must be between 2 and 128")),
         };
+        self.appearance(name, style, exit)
+    }
+
+    fn digital_preset(&self, name: &str, style: Appearance, exit: bool) -> PyResult<Self> {
+        match style {
+            Appearance::Glitch { intensity, .. } if !(0.0..=1.0).contains(&intensity) => {
+                return Err(PyValueError::new_err("intensity must be between 0 and 1"));
+            }
+            Appearance::Pixelate(size) | Appearance::Dissolve { grain: size, .. }
+                if !(1.0..=1080.0).contains(&size) =>
+            {
+                return Err(PyValueError::new_err(
+                    "cell size must be between 1 and 1080",
+                ));
+            }
+            Appearance::Flicker { flashes, .. } if !(1..=32).contains(&flashes) => {
+                return Err(PyValueError::new_err("flashes must be between 1 and 32"));
+            }
+            _ => {}
+        }
         self.appearance(name, style, exit)
     }
 
@@ -1603,6 +1631,38 @@ impl PyCanvasAnim {
     #[pyo3(signature = (pivot=None, *, angle=std::f64::consts::FRAC_PI_3))]
     fn swing_out(&self, pivot: Option<PyDirection>, angle: f64) -> PyResult<Self> {
         self.swing_preset(pivot, angle, true)
+    }
+    #[pyo3(signature = (intensity=0.8, *, seed=0))]
+    fn glitch_in(&self, intensity: f64, seed: u32) -> PyResult<Self> {
+        self.digital_preset("glitch_in", Appearance::Glitch { intensity, seed }, false)
+    }
+    #[pyo3(signature = (intensity=0.8, *, seed=0))]
+    fn glitch_out(&self, intensity: f64, seed: u32) -> PyResult<Self> {
+        self.digital_preset("glitch_out", Appearance::Glitch { intensity, seed }, true)
+    }
+    #[pyo3(signature = (size=180.0))]
+    fn pixelate_in(&self, size: f64) -> PyResult<Self> {
+        self.digital_preset("pixelate_in", Appearance::Pixelate(size), false)
+    }
+    #[pyo3(signature = (size=180.0))]
+    fn pixelate_out(&self, size: f64) -> PyResult<Self> {
+        self.digital_preset("pixelate_out", Appearance::Pixelate(size), true)
+    }
+    #[pyo3(signature = (grain=48.0, *, seed=0))]
+    fn dissolve_in(&self, grain: f64, seed: u32) -> PyResult<Self> {
+        self.digital_preset("dissolve_in", Appearance::Dissolve { grain, seed }, false)
+    }
+    #[pyo3(signature = (grain=48.0, *, seed=0))]
+    fn dissolve_out(&self, grain: f64, seed: u32) -> PyResult<Self> {
+        self.digital_preset("dissolve_out", Appearance::Dissolve { grain, seed }, true)
+    }
+    #[pyo3(signature = (flashes=3, *, seed=0))]
+    fn flicker_in(&self, flashes: u8, seed: u32) -> PyResult<Self> {
+        self.digital_preset("flicker_in", Appearance::Flicker { flashes, seed }, false)
+    }
+    #[pyo3(signature = (flashes=3, *, seed=0))]
+    fn flicker_out(&self, flashes: u8, seed: u32) -> PyResult<Self> {
+        self.digital_preset("flicker_out", Appearance::Flicker { flashes, seed }, true)
     }
     fn spin_in(&self) -> PyResult<Self> {
         self.appearance("spin_in", Appearance::Spin, false)

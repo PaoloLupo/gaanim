@@ -728,6 +728,107 @@ scene.render()
   none,
 )
 
+*Efectos digitales*
+
+Una palabra puede perder nitidez, descomponerse en celdas o parpadear
+sin alterar el fondo. Aplica la animación al grupo si quieres que sus
+miembros compartan un solo patrón. Al terminar la entrada, el objeto
+recupera su aspecto y opacidad originales.
+
+```python
+from gaanim import Scene
+
+scene = Scene()
+signal = scene.text("Señal", size=1.8)
+scene.play(signal.animate.glitch_in(0.9, seed=4).duration(1.2))
+scene.wait(0.5)
+scene.play(signal.animate.pixelate_out(240))
+scene.play(signal.animate.dissolve_in(36, seed=42))
+scene.wait(0.5)
+scene.play(signal.animate.flicker_out(2, seed=8).duration(1.5))
+scene.render()
+```
+
+`glitch`, `pixelate` y `dissolve` usan el procesamiento gráfico del
+objeto. Durante el movimiento se aplican después de los efectos que ya
+tenía. `size` y `grain` miden el lado de una celda en píxeles para una
+textura del objeto de 1080 píxeles de alto. Por ejemplo, con `size=180`
+caben seis filas de bloques. Una semilla `seed` fija permite repetir el
+resultado al volver al mismo instante. Es un entero de 32 bits sin signo.
+Un valor negativo o mayor que `4294967295` lanza `OverflowError`.
+
+#api-entry(
+  name: "Anim.glitch_in",
+  kind: "method",
+  signature: "glitch_in(intensity=0.8, *, seed=0) -> Anim",
+  returns: (type: "Anim", desc: [Aparece mientras se alinean franjas horizontales y canales RGB.]),
+  desc: [Las franjas cambian doce veces por segundo. `intensity=0` deja solo el fundido. Una intensidad fuera de `[0, 1]` o no finita lanza `ValueError`.],
+  none,
+)
+
+#api-entry(
+  name: "Anim.glitch_out",
+  kind: "method",
+  signature: "glitch_out(intensity=0.8, *, seed=0) -> Anim",
+  returns: (type: "Anim", desc: [Se desvanece mientras aumentan el desplazamiento de las franjas y la separación RGB.]),
+  desc: [Admite los mismos parámetros, unidades y errores que `glitch_in`.],
+  none,
+)
+
+#api-entry(
+  name: "Anim.pixelate_in",
+  kind: "method",
+  signature: "pixelate_in(size=180.0) -> Anim",
+  returns: (type: "Anim", desc: [Pasa de bloques grandes al detalle original mientras aparece.]),
+  desc: [`size` controla el tamaño máximo de los bloques. Un tamaño fuera de `[1, 1080]` o no finito lanza `ValueError`.],
+  none,
+)
+
+#api-entry(
+  name: "Anim.pixelate_out",
+  kind: "method",
+  signature: "pixelate_out(size=180.0) -> Anim",
+  returns: (type: "Anim", desc: [Se desvanece en bloques cada vez mayores.]),
+  desc: [Admite los mismos parámetros, unidades y errores que `pixelate_in`.],
+  none,
+)
+
+#api-entry(
+  name: "Anim.dissolve_in",
+  kind: "method",
+  signature: "dissolve_in(grain=48.0, *, seed=0) -> Anim",
+  returns: (type: "Anim", desc: [Revela celdas en un orden aleatorio fijo.]),
+  desc: [El color y la opacidad de las celdas visibles se conservan. `grain` controla su tamaño. Un grano fuera de `[1, 1080]` o no finito lanza `ValueError`.],
+  none,
+)
+
+#api-entry(
+  name: "Anim.dissolve_out",
+  kind: "method",
+  signature: "dissolve_out(grain=48.0, *, seed=0) -> Anim",
+  returns: (type: "Anim", desc: [Borra las celdas en orden inverso al de la entrada con el mismo grano y semilla.]),
+  desc: [Admite los mismos parámetros, unidades y errores que `dissolve_in`.],
+  none,
+)
+
+#api-entry(
+  name: "Anim.flicker_in",
+  kind: "method",
+  signature: "flicker_in(flashes=3, *, seed=0) -> Anim",
+  returns: (type: "Anim", desc: [Parpadea hasta mantener la opacidad original.]),
+  desc: [`flashes` cuenta los destellos en toda la animación. Aumenta `.duration(...)` para espaciarlos. La semilla controla la duración y el brillo de cada destello. Un conteo fuera de `[1, 32]` lanza `ValueError` o `OverflowError` si no cabe en un entero de 8 bits sin signo.],
+  none,
+)
+
+#api-entry(
+  name: "Anim.flicker_out",
+  kind: "method",
+  signature: "flicker_out(flashes=3, *, seed=0) -> Anim",
+  returns: (type: "Anim", desc: [Parpadea hasta apagarse.]),
+  desc: [Admite los mismos parámetros, unidades y errores que `flicker_in`.],
+  none,
+)
+
 *Máscaras de entrada y salida*
 
 #api-entry(

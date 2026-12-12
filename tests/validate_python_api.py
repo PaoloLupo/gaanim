@@ -4250,7 +4250,7 @@ def validate_text_animator_contract(module) -> list[str]:
         for side in ("in", "out"):
             anim = getattr(circle.animate, f"{style}_{side}")(*args)
             scene.play(anim.duration(0.4))
-    for style in ("flip", "elastic", "roll", "swing"):
+    for style in ("flip", "elastic", "roll", "swing", "glitch", "pixelate", "dissolve", "flicker"):
         for side in ("in", "out"):
             build = getattr(circle.animate, f"{style}_{side}")
             scene.play(build().duration(0.4))
@@ -4259,6 +4259,10 @@ def validate_text_animator_contract(module) -> list[str]:
     scene.play(caption.animate.elastic_out(1.2, 0.4, pivot=module.Direction.RIGHT))
     scene.play(caption.animate.roll_in(module.Direction.LEFT, 1.5, angle=-math.tau))
     scene.play(caption.animate.swing_out(module.Direction.UP_LEFT, angle=0.8))
+    scene.play(caption.animate.glitch_in(1, seed=42).duration(0.6))
+    scene.play(caption.animate.pixelate_out(250))
+    scene.play(caption.animate.dissolve_in(16, seed=2**32 - 1))
+    scene.play(caption.animate.flicker_out(2, seed=6))
     scene.play(circle.animate.blinds_in(4, axis="x"))
     scene.play(circle.animate.split_out("y"))
     term = title.words[0]
@@ -4276,6 +4280,17 @@ def validate_text_animator_contract(module) -> list[str]:
         (ValueError, lambda: circle.animate.fade_out_to(module.Direction.LEFT, -1)),
         (ValueError, lambda: circle.animate.shrink_to_point(float("nan"), 1)),
         (ValueError, lambda: circle.animate.opacity(0.5).pop_in()),
+        (ValueError, lambda: circle.animate.glitch_in(float("nan"))),
+        (ValueError, lambda: circle.animate.glitch_out(1.1)),
+        (ValueError, lambda: circle.animate.pixelate_in(0)),
+        (ValueError, lambda: circle.animate.pixelate_out(float("inf"))),
+        (ValueError, lambda: circle.animate.dissolve_in(1081)),
+        (ValueError, lambda: circle.animate.dissolve_out(-1)),
+        (ValueError, lambda: circle.animate.flicker_in(0)),
+        (ValueError, lambda: circle.animate.flicker_out(33)),
+        (OverflowError, lambda: circle.animate.dissolve_out(seed=-1)),
+        (OverflowError, lambda: circle.animate.glitch_in(seed=2**32)),
+        (ValueError, lambda: circle.animate.opacity(0.5).glitch_out()),
         (ValueError, lambda: circle.animate.flip_in("z")),
         (ValueError, lambda: circle.animate.flip_out(perspective=-1)),
         (ValueError, lambda: circle.animate.flip_in(perspective=float("nan"))),

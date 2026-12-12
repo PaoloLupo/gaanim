@@ -255,6 +255,23 @@ pub enum Appearance {
         perspective: f64,
         pivot: DVec3,
     },
+    /// A horizontal RGB glitch, strongest at the hidden end.
+    Glitch {
+        intensity: f64,
+        seed: u32,
+    },
+    /// Largest cell in pixels at a target texture height of 1080.
+    Pixelate(f64),
+    /// Reveal cells in a fixed, seeded order. Same units as Pixelate.
+    Dissolve {
+        grain: f64,
+        seed: u32,
+    },
+    /// Short seeded pulses of the drawable's authored opacity.
+    Flicker {
+        flashes: u8,
+        seed: u32,
+    },
     Blur(f64),
     ShrinkPoint(DVec3),
     ShrinkEdge(DVec3),
@@ -1074,6 +1091,10 @@ impl AnimationType {
                             },
                         };
                     }
+                    Appearance::Glitch { .. }
+                    | Appearance::Pixelate(_)
+                    | Appearance::Dissolve { .. }
+                    | Appearance::Flicker { .. } => return RateFunc::Linear,
                     Appearance::Pop | Appearance::Swing { .. } => EasingCurve::Back,
                     Appearance::Bounce => EasingCurve::Bounce,
                     _ => EasingCurve::Cubic,

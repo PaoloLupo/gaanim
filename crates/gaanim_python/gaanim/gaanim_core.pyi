@@ -2285,6 +2285,52 @@ class Anim:
         the pivot and ValueError conditions of ``swing_in``.
         """
         ...
+    def glitch_in(self, intensity: float = 0.8, *, seed: int = 0) -> Anim:
+        """Fade in as displaced horizontal bands and split RGB channels settle.
+        Returns a chainable Anim. Intensity outside [0, 1] raises ValueError.
+        Seed selects a repeatable pattern and must fit an unsigned 32-bit integer.
+        """
+        ...
+    def glitch_out(self, intensity: float = 0.8, *, seed: int = 0) -> Anim:
+        """Increase band displacement and RGB split while fading out.
+        Returns an Anim with the same intensity range, seed and errors as glitch_in.
+        """
+        ...
+    def pixelate_in(self, size: float = 180.0) -> Anim:
+        """Fade in from coarse blocks to full detail. Returns a chainable Anim.
+        Size is the initial block side in pixels at a target texture height
+        of 1080 pixels. Values outside [1, 1080] raise ValueError.
+        """
+        ...
+    def pixelate_out(self, size: float = 180.0) -> Anim:
+        """Fade out into blocks of the given final size. Returns an Anim.
+        Uses the units, range and ValueError conditions of pixelate_in.
+        """
+        ...
+    def dissolve_in(self, grain: float = 48.0, *, seed: int = 0) -> Anim:
+        """Reveal the drawable cell by cell in a fixed seeded order.
+        Grain is the cell side in pixels at a target texture height of 1080.
+        Values outside [1, 1080] raise ValueError. Seed is an unsigned
+        32-bit integer. Returns a chainable Anim.
+        """
+        ...
+    def dissolve_out(self, grain: float = 48.0, *, seed: int = 0) -> Anim:
+        """Erase cells in reverse order for the same grain and seed.
+        Returns an Anim with the units, ranges and errors of dissolve_in.
+        """
+        ...
+    def flicker_in(self, flashes: int = 3, *, seed: int = 0) -> Anim:
+        """Pulse the drawable's opacity before settling at its authored value.
+        Returns a chainable Anim. Use 1 to 32 flashes per clip and an unsigned
+        32-bit seed for repeatable timing and brightness. Invalid counts raise
+        ValueError or OverflowError if they do not fit an unsigned byte.
+        """
+        ...
+    def flicker_out(self, flashes: int = 3, *, seed: int = 0) -> Anim:
+        """Pulse the opacity until dark. Returns an Anim with the same
+        count, seed and error conditions as flicker_in.
+        """
+        ...
     def spin_in(self) -> Anim:
         """Grow from zero over one counterclockwise turn about the pivot."""
         ...
