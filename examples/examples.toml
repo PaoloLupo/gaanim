@@ -759,7 +759,7 @@ description = "Sounds anchored to an animation with volume, delay and offset, so
 
 [[example]]
 path = "audio/signals.py"
-description = "A track's loudness, bands, hits and beats as signals, and the sizes, opacities, updaters, falloffs and readouts they drive."
+description = "Animate with a track's loudness, bands and hits, then compare the drums with a repeating 16-step beat grid."
 
 [[example]]
 path = "audio/visualizers.py"

@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use gaanim_animation::{ReactiveFunction, ReactiveInput, ScalarSource};
 use gaanim_media::AudioTrack;
 use gaanim_media::analysis::{
-    AnalysisError, AudioAnalysis, Series, TempoEstimate, analyze_file, file_fingerprint,
+    AnalysisError, AudioAnalysis, ONSET_GAP, Series, TempoEstimate, analyze_file, file_fingerprint,
 };
 
 /// What each band of a spectrum is measured against.
@@ -26,6 +26,9 @@ pub enum SpectrumScale {
 }
 
 use super::AudioClip;
+
+mod grid;
+pub use grid::AudioGrid;
 
 /// WGSL functions that read an audio clip's analysis from `gaanim_data`, put
 /// before the source of a shader built with [`AudioClip::shader_data`].
@@ -240,29 +243,42 @@ impl AudioClip {
         decay: f64,
         band: Option<(f64, f64)>,
     ) -> Result<ScalarSource, AnalysisError> {
+        self.pulse_with(decay, band, None, ONSET_GAP)
+    }
+
+    /// Pulse on the hits selected by [`Self::onsets_with`].
+    pub fn pulse_with(
+        &self,
+        decay: f64,
+        band: Option<(f64, f64)>,
+        threshold: Option<f64>,
+        min_gap: f64,
+    ) -> Result<ScalarSource, AnalysisError> {
+        if !decay.is_finite() || decay <= 0.0 {
+            return Err(AnalysisError::InvalidDecay(decay));
+        }
         let analysis = self.analysis()?;
-        let onsets: Arc<[f64]> = match band {
-            Some((low, high)) => analysis.band_onsets(low, high)?.into(),
-            None => analysis.onsets().into(),
-        };
+        let onsets = analysis.detect_onsets(band, threshold, min_gap)?;
         let duration = analysis.duration;
         let plays = Arc::clone(&self.plays);
         let decay = decay.max(1e-6);
         let sample = move |time: f64| {
             each_play(&plays, |track| {
                 let source = track.source_time(time, duration)?;
-                let index = onsets.partition_point(|&onset| onset <= source);
-                let onset = *onsets.get(index.checked_sub(1)?)?;
+                let onset = last_hit(&onsets, source)?;
                 // An onset before the clip's offset, or in an earlier loop
                 // cycle, does not pulse now.
                 if onset < track.source_offset {
                     return None;
                 }
-                let elapsed = (source - onset) / track.speed.max(1e-9);
+                let elapsed = (source - onset).max(0.0) / track.speed.max(1e-9);
                 Some((-elapsed / decay).exp())
             })
         };
-        Ok(self.source(sample, format!("pulse:{decay}:{band:?}")))
+        Ok(self.source(
+            sample,
+            format!("pulse:{decay}:{band:?}:{threshold:?}:{min_gap}"),
+        ))
     }
 
     /// `bands` amplitudes over log-spaced frequency bands from `low` to
@@ -419,11 +435,19 @@ impl AudioClip {
     /// note, a syllable), following the clip's offset, speed and length;
     /// with `band`, only the onsets between those frequencies (Hz).
     pub fn onsets(&self, band: Option<(f64, f64)>) -> Result<Vec<f64>, AnalysisError> {
+        self.onsets_with(band, None, ONSET_GAP)
+    }
+
+    /// Detected hits in clip seconds with a relative threshold and a minimum
+    /// spacing in source seconds, as in [`AudioAnalysis::detect_onsets`].
+    pub fn onsets_with(
+        &self,
+        band: Option<(f64, f64)>,
+        threshold: Option<f64>,
+        min_gap: f64,
+    ) -> Result<Vec<f64>, AnalysisError> {
         let analysis = self.analysis()?;
-        let onsets = match band {
-            Some((low, high)) => analysis.band_onsets(low, high)?,
-            None => analysis.onsets().to_vec(),
-        };
+        let onsets = analysis.detect_onsets(band, threshold, min_gap)?;
         let mut track = self.track.clone();
         track.start_time = 0.0;
         Ok(track.scene_times(&onsets, analysis.duration, f64::MAX))
@@ -466,6 +490,12 @@ impl AudioClip {
         });
         ScalarSource::function(function).expect("an audio signal is a scalar of time")
     }
+}
+
+/// Allow for cancellation when a scene seek subtracts a nonzero play start.
+fn last_hit(times: &[f64], time: f64) -> Option<f64> {
+    let index = times.partition_point(|&t| t <= time + 1e-9);
+    times.get(index.checked_sub(1)?).copied()
 }
 
 /// The largest value of `read` over the clip's plays; 0 when none plays.
@@ -571,8 +601,59 @@ mod tests {
         assert!(at(&pulse, 1.52) > 0.4, "{}", at(&pulse, 1.52));
         assert!(at(&pulse, 1.9) < at(&pulse, 1.6));
         assert_eq!(at(&pulse, 1.3), 0.0);
+        let band = Some((40.0, 120.0));
+        let filtered = clip.pulse_with(0.1, band, Some(0.5), 0.8).unwrap();
+        let hits = clip.onsets_with(band, Some(0.5), 0.8).unwrap();
+        assert_eq!(hits.len(), 1);
+        assert!((at(&filtered, 1.0 + hits[0]) - 1.0).abs() < 1e-9);
         // Evaluating again at the same time reads the same value.
         assert_eq!(at(&bass, 1.75), at(&bass, 1.75));
+        std::fs::remove_dir_all(&directory).ok();
+    }
+
+    #[test]
+    fn grid_patterns_follow_plays_trims_and_seeks() {
+        let directory = std::env::temp_dir().join(format!("gaanim-grid-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).unwrap();
+        let path = directory.join("loop.wav");
+        write_wav(&path, 4.0, 0.5, 1.0);
+        let mut scene = SceneModel::new(16.0, 9.0);
+        let clip = scene.audio_until(&path, 3.25, 1.0, 0.0, 0.0).unwrap();
+        let grid = clip.grid(Some(120.0), Some(0.25), 3).unwrap();
+        assert_eq!(grid.confidence(), None);
+        assert_eq!(
+            grid.times(1, None).unwrap(),
+            vec![0.25, 0.75, 1.25, 1.75, 2.25, 2.75]
+        );
+        assert_eq!(
+            grid.times(2, Some(&[5, 1, 1])).unwrap(),
+            vec![0.5, 1.5, 2.0, 3.0]
+        );
+        assert_eq!(grid.times(3, None).unwrap().len(), 18);
+        assert!(grid.times(1, Some(&[])).unwrap().is_empty());
+        assert!(grid.times(2, Some(&[6])).is_err());
+        assert!(grid.times(0, None).is_err());
+        assert!(grid.pulse(1, None, f64::NAN).is_err());
+        assert!(clip.grid(Some(0.0), None, 4).is_err());
+        let accent = grid.pulse(2, Some(&[1]), 0.1).unwrap();
+        let phase = grid.phase();
+        assert_eq!(at(&accent, 0.5), 0.0);
+        scene.wait(1.0);
+        scene
+            .play_items(vec![PlayItem::Audio(clip.clone())])
+            .unwrap();
+        assert_eq!(at(&phase, 1.1), 0.0);
+        assert_eq!(at(&phase, 2.0), 0.5);
+        assert_eq!(at(&phase, 2.75), 0.0);
+        assert_eq!(at(&accent, 1.25), 0.0);
+        assert_eq!(at(&accent, 3.0), 1.0);
+        assert!((at(&accent, 1.6) - (-1.0_f64).exp()).abs() < 1e-9);
+        assert_eq!(at(&accent, 1.5), 1.0);
+        assert_eq!(at(&accent, 4.25), 0.0);
+        assert_eq!(at(&phase, 4.25), 0.0);
+        scene.wait(4.0);
+        scene.play_items(vec![PlayItem::Audio(clip)]).unwrap();
+        assert_eq!(at(&accent, 5.5), 1.0);
         std::fs::remove_dir_all(&directory).ok();
     }
 

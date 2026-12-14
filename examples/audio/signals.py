@@ -4,7 +4,8 @@
 BPM: a kick on every beat, a hi-hat between them and a bass line. The first
 segment shows each signal on a meter and the onsets on a strip of the track;
 the second plays the track again and lets the same signals drive scale,
-opacity, rotation, jitter, color, position and a readout. Signals read 0
+opacity, rotation, jitter, color, position and a readout. The last segment
+compares a repeating 16-step grid with the actual drum hits. Signals read 0
 before the track plays and after it ends.
 """
 
@@ -34,10 +35,10 @@ def label(text, zone):
     scene.text(text, role="code").place(zone, anchor="right")
 
 
-def meter(zone, signal):
+def meter(zone, signal, color=accent):
     """A horizontal meter across ``zone`` whose fill follows ``signal``, growing to the right."""
     mask = scene.geometry.rounded_rect(zone.width, 0.36, 0.18).no_fill().stroke(rule, 0.03).move_to(*zone.center)
-    scene.geometry.fill_level(mask, accent, signal, direction="right")
+    scene.geometry.fill_level(mask, color, signal, direction="right")
 
 
 def play(music):
@@ -144,8 +145,51 @@ scene.viz.readout(smooth, format=".2f").place(zone)
 
 play(music)
 
-# The quiet bar, a kick, just after it, and the hi-hat between two kicks, in
-# each segment.
+# A sequencer counts through the quiet first bar too. A quarter-note beat
+# split in four gives 16 steps per bar. Step zero is the downbeat.
+scene.segment("rhythm")
+music = scene.media.audio(RHYTHM)
+g = music.grid(bpm=120)
+page = rows(8, "1fr", "1fr")
+label("g = music.grid(bpm=120)", page[0])
+for step, cell in enumerate(page[1].split(Zones.columns(16))):
+    count = str(1 + step // 4) if step % 4 == 0 else " e&a"[step % 4]
+    scene.text(count, role="code").fill(foreground if step % 4 == 0 else muted).place(cell)
+
+
+def pattern(row, code, subdivision, steps, color):
+    """Show one bar of pads, with a separate flash at each selected step."""
+    label(code, page[2 * row])
+    cells = page[2 * row + 1].split(Zones.columns(16))
+    for index, cell in enumerate(cells):
+        size = 0.76 * min(cell.width, cell.height)
+        pad = scene.geometry.rounded_rect(size, size, size * 0.2).move_to(*cell.center)
+        step, between = divmod(index, 4 // subdivision)
+        if between or step not in steps:
+            pad.fill(rule).no_stroke().opacity(0.24)
+            continue
+        pad.no_fill().stroke(color, 0.03)
+        flash = g.pulse(subdivision, steps=[step])
+        scene.geometry.rounded_rect(size, size, size * 0.2).move_to(*cell.center).fill(color).no_stroke().opacity(flash)
+
+
+pattern(1, "g.pulse(steps=[0])", 1, [0], scene.colors.warning)
+pattern(2, "g.pulse()", 1, range(4), accent)
+pattern(3, "g.pulse(2, steps=[1, 3, 5, 7])", 2, [1, 3, 5, 7], scene.colors.success)
+pattern(4, "g.pulse(4)", 4, range(16), foreground)
+label("g.phase()", page[10])
+meter(page[11], g.phase(), foreground)
+
+# The meters below listen to the actual audio. Increase threshold to reject
+# weak hits, or min_gap to ignore another hit too close to the previous one.
+label("music.pulse(low=40, high=120,\nthreshold=0.3, min_gap=0.2)", page[12])
+meter(page[13], music.pulse(low=40, high=120, threshold=0.3, min_gap=0.2))
+label("music.pulse(low=4000, high=10000)", page[14])
+meter(page[15], music.pulse(low=4000, high=10000), scene.colors.success)
+play(music)
+
+# The quiet bar, a kick, just after it, and the hi-hat between two kicks in
+# the original signal and driving segments.
 SEEKS = [segment * (LEAD + 8.0 + HOLD) + t for segment in range(2) for t in (1.5, 4.32, 4.45, 4.55)]
 
 if snapshots := os.environ.get("GAANIM_SNAPSHOTS"):

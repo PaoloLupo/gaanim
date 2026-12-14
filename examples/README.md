@@ -311,7 +311,7 @@ Sound effects, music-reactive animation and narration.
 | --- | --- |
 | [Music](audio/music.py) | Audio clips played at the cursor with their length, volume and fades, and animations cut on the beats and bars of a track's tempo. |
 | [Sound effects](audio/sound_effects.py) | Sounds anchored to an animation with volume, delay and offset, sounds placed at a second, and sounds played by transitions and staggers. |
-| [Signals](audio/signals.py) | A track's loudness, bands, hits and beats as signals, and the sizes, opacities, updaters, falloffs and readouts they drive. |
+| [Signals](audio/signals.py) | Animate with a track's loudness, bands and hits, then compare the drums with a repeating 16-step beat grid. |
 | [Visualizers](audio/visualizers.py) | Equalizer shapes, layouts and fills, and the spectrum, waveform and samples of a track they draw. |
 | [Narration](audio/narration.py) | Voiceover blocks timed by their takes, markers in the text, a narration script and a live take recorded while presenting. |
 

@@ -1164,6 +1164,10 @@ fn analysis_error(error: gaanim_api::canvas::AudioAnalysisError) -> PyErr {
     use gaanim_api::canvas::AudioAnalysisError as AnalysisError;
     match error {
         AnalysisError::InvalidBand { .. }
+        | AnalysisError::InvalidGrid(_)
+        | AnalysisError::InvalidDecay(_)
+        | AnalysisError::InvalidThreshold(_)
+        | AnalysisError::InvalidOnsetGap(_)
         | AnalysisError::InvalidSmoothing(_)
         | AnalysisError::InvalidTempoRange { .. }
         | AnalysisError::InvalidDecibelRange(_) => {
@@ -1206,6 +1210,87 @@ impl PyAudioTempo {
             "AudioTempo(bpm={:.2}, offset={:.3}, confidence={:.2})",
             self.bpm, self.offset, self.confidence
         )
+    }
+}
+
+/// A repeating bar pattern in the clip's time, from ``Audio.grid``.
+#[pyclass(name = "AudioGrid", module = "gaanim_core", frozen)]
+pub struct PyAudioGrid {
+    inner: gaanim_api::canvas::AudioGrid,
+    canvas: Arc<Mutex<ApiCanvas>>,
+}
+
+fn grid_index(value: i64) -> PyResult<u32> {
+    u32::try_from(value)
+        .map_err(|_| pyo3::exceptions::PyValueError::new_err("grid index out of range"))
+}
+
+fn grid_steps(steps: Option<Vec<i64>>) -> PyResult<Option<Vec<u32>>> {
+    steps
+        .map(|values| values.into_iter().map(grid_index).collect())
+        .transpose()
+}
+
+#[pymethods]
+impl PyAudioGrid {
+    #[getter]
+    fn bpm(&self) -> f64 {
+        self.inner.tempo().bpm
+    }
+
+    #[getter]
+    fn offset(&self) -> f64 {
+        self.inner.tempo().offset
+    }
+
+    #[getter]
+    fn beats_per_bar(&self) -> u32 {
+        self.inner.tempo().beats_per_bar
+    }
+
+    #[getter]
+    fn confidence(&self) -> Option<f64> {
+        self.inner.confidence()
+    }
+
+    /// Clip seconds for the selected zero-based steps of every bar.
+    #[pyo3(signature = (subdivision=1, *, steps=None))]
+    fn times(&self, subdivision: i64, steps: Option<Vec<i64>>) -> PyResult<Vec<f64>> {
+        self.inner
+            .times(grid_index(subdivision)?, grid_steps(steps)?.as_deref())
+            .map_err(analysis_error)
+    }
+
+    /// Flash on the selected steps, fading exponentially over decay seconds.
+    #[pyo3(signature = (subdivision=1, *, steps=None, decay=0.15))]
+    fn pulse(
+        &self,
+        subdivision: i64,
+        steps: Option<Vec<i64>>,
+        decay: f64,
+    ) -> PyResult<crate::visualization::PyComputed> {
+        crate::custom::ensure_authoring_allowed()?;
+        let source = self
+            .inner
+            .pulse(
+                grid_index(subdivision)?,
+                grid_steps(steps)?.as_deref(),
+                decay,
+            )
+            .map_err(analysis_error)?;
+        Ok(crate::visualization::PyComputed::time_source(
+            &self.canvas,
+            source,
+        ))
+    }
+
+    /// Fraction of the current bar elapsed, zero outside playback.
+    fn phase(&self) -> PyResult<crate::visualization::PyComputed> {
+        crate::custom::ensure_authoring_allowed()?;
+        Ok(crate::visualization::PyComputed::time_source(
+            &self.canvas,
+            self.inner.phase(),
+        ))
     }
 }
 
@@ -1284,12 +1369,17 @@ impl PyAudioData {
 
     /// File seconds where a sound starts, or only between ``low`` and
     /// ``high`` Hz.
-    #[pyo3(signature = (*, low=None, high=None))]
-    fn onsets(&self, low: Option<f64>, high: Option<f64>) -> PyResult<Vec<f64>> {
-        match optional_band("onsets", low, high)? {
-            Some((low, high)) => self.analysis.band_onsets(low, high).map_err(analysis_error),
-            None => Ok(self.analysis.onsets().to_vec()),
-        }
+    #[pyo3(signature = (*, low=None, high=None, threshold=None, min_gap=0.08))]
+    fn onsets(
+        &self,
+        low: Option<f64>,
+        high: Option<f64>,
+        threshold: Option<f64>,
+        min_gap: f64,
+    ) -> PyResult<Vec<f64>> {
+        self.analysis
+            .detect_onsets(optional_band("onsets", low, high)?, threshold, min_gap)
+            .map_err(analysis_error)
     }
 
     /// The amplitude between ``low`` and ``high`` Hz in every frame, 0 to 1
@@ -1377,21 +1467,21 @@ impl PyAudio {
 
     /// 1 at each onset (a hit, a note, a syllable), decaying to 0 with time
     /// constant `decay` seconds; see `gaanim_core.pyi`.
-    #[pyo3(signature = (decay=0.15, *, low=None, high=None))]
+    #[pyo3(signature = (decay=0.15, *, low=None, high=None, threshold=None, min_gap=0.08))]
     fn pulse(
         &self,
         decay: f64,
         low: Option<f64>,
         high: Option<f64>,
+        threshold: Option<f64>,
+        min_gap: f64,
     ) -> PyResult<crate::visualization::PyComputed> {
         crate::custom::ensure_authoring_allowed()?;
-        if !decay.is_finite() || decay <= 0.0 {
-            return Err(pyo3::exceptions::PyValueError::new_err(
-                "decay must be a positive number of seconds",
-            ));
-        }
         let band = optional_band("pulse", low, high)?;
-        let source = self.inner.pulse(decay, band).map_err(analysis_error)?;
+        let source = self
+            .inner
+            .pulse_with(decay, band, threshold, min_gap)
+            .map_err(analysis_error)?;
         Ok(crate::visualization::PyComputed::time_source(
             &self.canvas,
             source,
@@ -1491,10 +1581,35 @@ impl PyAudio {
 
     /// Seconds from the clip's start at which a sound starts, in order, or
     /// only between ``low`` and ``high`` Hz.
-    #[pyo3(signature = (*, low=None, high=None))]
-    fn beats(&self, low: Option<f64>, high: Option<f64>) -> PyResult<Vec<f64>> {
+    #[pyo3(signature = (*, low=None, high=None, threshold=None, min_gap=0.08))]
+    fn beats(
+        &self,
+        low: Option<f64>,
+        high: Option<f64>,
+        threshold: Option<f64>,
+        min_gap: f64,
+    ) -> PyResult<Vec<f64>> {
         let band = optional_band("beats", low, high)?;
-        self.inner.onsets(band).map_err(analysis_error)
+        self.inner
+            .onsets_with(band, threshold, min_gap)
+            .map_err(analysis_error)
+    }
+
+    /// A steady grid anchored to this clip, estimated unless bpm is supplied.
+    #[pyo3(signature = (*, bpm=None, offset=None, beats_per_bar=4))]
+    fn grid(
+        &self,
+        bpm: Option<f64>,
+        offset: Option<f64>,
+        beats_per_bar: i64,
+    ) -> PyResult<PyAudioGrid> {
+        Ok(PyAudioGrid {
+            inner: self
+                .inner
+                .grid(bpm, offset, grid_index(beats_per_bar)?)
+                .map_err(analysis_error)?,
+            canvas: self.canvas.clone(),
+        })
     }
 
     /// The steady tempo of the clip; see `gaanim_core.pyi`.

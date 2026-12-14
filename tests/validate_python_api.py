@@ -3291,6 +3291,39 @@ def validate_audio_signals_contract(module):
     if abs(tempo.bpm - 120) > 1 or min(phase, 0.5 - phase) > 0.04 or tempo.confidence < 0.3:
         failures.append(f"Audio.tempo missed 120 BPM on the kicks: {tempo!r}")
     data = music.analysis()
+    detector = dict(low=40, high=120, threshold=0.3, min_gap=0.8)
+    sparse = music.beats(**detector)
+    if (sparse != kicks[::2] or sparse != data.onsets(**detector)
+            or not isinstance(music.pulse(**detector), module.Computed)):
+        failures.append("custom band onset settings disagree across beats, pulse and analysis")
+    auto = music.grid()
+    if (not isinstance(auto, module.AudioGrid) or auto.bpm != tempo.bpm
+            or auto.offset != tempo.offset or auto.confidence != tempo.confidence):
+        failures.append("Audio.grid did not use the estimated tempo")
+    pattern = music.grid(bpm=120, offset=2)
+    if (pattern.confidence is not None or pattern.beats_per_bar != 4
+            or pattern.times(steps=[0]) != [2.0, 4.0, 6.0]
+            or pattern.times(2, steps=[1, 3, 5, 7]) != [2.25 + i * 0.5 for i in range(12)]
+            or len(pattern.times(4)) != 48 or pattern.times(steps=[]) != []
+            or not isinstance(pattern.pulse(4, steps=(0, 6, 10), decay=0.12), module.Computed)
+            or not isinstance(pattern.phase(), module.Computed)):
+        failures.append("AudioGrid manual tempo, bar steps or reactive signals are wrong")
+    for operation in (
+        lambda: music.grid(bpm=float("nan")),
+        lambda: music.grid(bpm=401),
+        lambda: music.grid(offset=-1),
+        lambda: music.grid(beats_per_bar=0),
+        lambda: pattern.times(0),
+        lambda: pattern.times(65),
+        lambda: pattern.times(steps=[-1]),
+        lambda: pattern.pulse(2, steps=[8]),
+        lambda: pattern.pulse(decay=0),
+        lambda: music.beats(threshold=1.1),
+        lambda: music.pulse(threshold=float("nan")),
+        lambda: data.onsets(min_gap=-0.1),
+    ):
+        if not raises_error(ValueError, operation):
+            failures.append("audio accepted invalid onset or grid settings")
     frames = len(data.times)
     if not (len(data.level) == frames == len(data.spectrum) == len(data.band(40, 120))
             and len(data.frequencies) == len(data.spectrum[0]) == 96

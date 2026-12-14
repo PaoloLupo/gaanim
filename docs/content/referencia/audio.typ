@@ -217,18 +217,26 @@ está en el repositorio de Gaanim; no viene con el paquete instalado.
 #api-entry(
   name: "Audio.pulse",
   kind: "method",
-  params: ((name: "decay", type: "float", default: "0.15", desc: [Segundos en que el pulso cae a un tercio.]), (name: "low / high", type: "float | None", default: "None", desc: [Solo cuentan los golpes de esa banda, en Hz; los dos o ninguno.])),
+  params: (
+    (name: "decay", type: "float", default: "0.15", desc: [Segundos en que el pulso cae al 37 % de su valor.]),
+    (name: "low / high", type: "float | None", default: "None", desc: [Solo cuentan los golpes de esa banda, en Hz. Indica los dos límites o ninguno.]),
+    (name: "threshold / min_gap", type: "float | None / float", default: "None / 0.08", desc: [Los mismos filtros y errores de `beats`.]),
+  ),
   returns: (type: "Computed", desc: [1 en cada golpe y bajando hasta 0.]),
-  desc: [La forma más directa de reaccionar al ritmo: `scale_to(computed(lambda p: 1 + 0.2 * p, inputs=[musica.pulse()]))`. Un golpe es un *onset*: donde empieza un sonido (un bombo, una nota, una sílaba). Sin banda salta con cualquiera, y en música electrónica los platillos lo disparan sin parar; `pulse(low=40, high=120)` sigue solo el bombo. Un `decay` no positivo, solo uno de `low`/`high` o una banda inválida lanzan `ValueError`.],
+  desc: [Un golpe o *onset* es el inicio de un sonido, como un bombo, una nota o una sílaba. Con `pulse(low=40, high=120)` reaccionas a los graves del bombo. También puede dispararlo un bajo en esa banda. Un `decay` no positivo o no finito lanza `ValueError`.],
   none,
 )
 
 #api-entry(
   name: "Audio.beats",
   kind: "method",
-  params: ((name: "low / high", type: "float | None", default: "None", desc: [Solo los golpes de esa banda, en Hz, como en `pulse`.]),),
+  params: (
+    (name: "low / high", type: "float | None", default: "None", desc: [Solo los golpes de esa banda, en Hz, como en `pulse`.]),
+    (name: "threshold", type: "float | None", default: "None", desc: [Fracción mínima del aumento más fuerte del archivo. Por defecto, 0.3 para la amplitud de una banda y 0.1 para el flujo espectral de toda la pista. El pico también debe destacar sobre su entorno.]),
+    (name: "min_gap", type: "float", default: "0.08", desc: [Segundos del archivo que deben pasar desde el último golpe aceptado. Súbelo para evitar disparos dobles.]),
+  ),
   returns: (type: "list[float]", desc: [Segundos desde el inicio de la pista en que empieza un sonido, en orden.]),
-  desc: [Son onsets, no una rejilla de tempo; para la rejilla usa `tempo`. Suma `musica.start` cuando la pista ya sonó para obtener segundos de la línea de tiempo, por ejemplo para colocar marcas o animaciones en cada golpe.],
+  desc: [Suma `musica.start` después de `scene.play(musica)` para colocar marcas o animaciones en los golpes detectados. Para repartirlos a intervalos regulares usa `grid`. Una banda incompleta o inválida, un `threshold` fuera de `[0, 1]`, un `min_gap` negativo o un valor no finito lanzan `ValueError`.],
 )[
 ```python
 >>>from gaanim import *
@@ -236,7 +244,7 @@ está en el repositorio de Gaanim; no viene con el paquete instalado.
 >>>musica = scene.media.audio("assets/ritmo.ogg")
 scene.play(musica)
 golpes = [musica.start + t for t in musica.beats()]
-bombos = [musica.start + t for t in musica.beats(low=40, high=120)]
+bombos = [musica.start + t for t in musica.beats(low=40, high=120, threshold=0.4, min_gap=0.2)]
 ```
 ]
 
@@ -262,7 +270,7 @@ scene.wait_until(bar=2)
   name: "Audio.analysis",
   kind: "method",
   returns: (type: "AudioData", desc: [El análisis del archivo como números.]),
-  desc: [Para colocar cortes a mano con datos reales. `frame_rate` cuadros por segundo (unos 43) y `times`, el segundo del archivo de cada cuadro; `level`, el volumen de 0 a 1, y `level_db`, en decibelios por debajo de la parte fuerte (0 en ella, -120 en silencio); `spectrum`, una fila por cuadro con la amplitud de 96 bandas logarítmicas (`frequencies`, en Hz), de 0 a 1 contra la parte fuerte de todo el archivo; `band(low, high)`, la amplitud de una banda por cuadro, y `onsets(low=, high=)`. Los tiempos son del archivo, antes del `offset` y la `speed` de la pista. Son listas de Python, listas para numpy si lo usas.],
+  desc: [Para colocar cortes a mano con datos reales. `frame_rate` cuadros por segundo (unos 43) y `times`, el segundo del archivo de cada cuadro. `level` da el volumen de 0 a 1 y `level_db` lo mide en decibelios por debajo de la parte fuerte (0 en ella, -120 en silencio). `spectrum` tiene una fila por cuadro con la amplitud de 96 bandas logarítmicas (`frequencies`, en Hz), de 0 a 1 contra la parte fuerte de todo el archivo. `band(low, high)` da la amplitud de una banda por cuadro y `onsets(low=, high=, threshold=, min_gap=)` acepta los mismos filtros que `beats`. Los tiempos son del archivo, antes del `offset` y la `speed` de la pista. Son listas de Python, listas para numpy si lo usas.],
 )[
 ```python
 >>>from gaanim import *
@@ -287,6 +295,75 @@ fuertes = [t for t, v in zip(datos.times, bombo) if v > 0.9]
   params: ((name: "value", type: "Computed", default: none, desc: [Un `Computed` que depende solo del tiempo: una señal de audio, `scene.noise` o `scene.time`.]),),
   returns: (type: "Falloff", desc: [Su valor, el mismo para todos los miembros.]),
   desc: [Lleva las señales de audio a `drive`, que es como cambian los colores: `drive("fill", Falloff.source(bajo).gradient(BLUE, GOLD))`. Un `Computed` que lee un `Parameter` lanza `ValueError`. Ver #link("/referencia/animations/")[Animaciones].],
+  none,
+)
+
+== Animar al compás
+
+En un tutorial de producción puedes comparar lo que toca el músico con la
+rejilla del secuenciador. En este ejemplo el círculo de la izquierda responde
+a los graves y el de la derecha marca las corcheas a contratiempo, incluso
+durante la introducción sin batería. La barra recorre un compás de 4/4.
+
+```python
+from gaanim import Scene
+
+scene = Scene()
+musica = scene.media.audio("assets/ritmo.ogg")
+rejilla = musica.grid(bpm=120)
+bombo = musica.pulse(low=40, high=120, threshold=0.3, min_gap=0.2)
+contra = rejilla.pulse(2, steps=[1, 3, 5, 7], decay=0.08)
+scene.geometry.circle(0.8).move_to(-2, 0).opacity(bombo)
+scene.geometry.circle(0.8).move_to(2, 0).opacity(contra)
+barra = scene.geometry.rect(8, 0.2).move_to(0, -2).no_fill()
+scene.geometry.fill_level(barra, scene.colors.accent, rejilla.phase(), direction="right")
+scene.play(musica)
+scene.wait(musica.duration)
+scene.render()
+```
+
+#api-entry(
+  name: "Audio.grid",
+  kind: "method",
+  params: (
+    (name: "bpm", type: "float | None", default: "None", desc: [Pulsos por minuto en `(0, 400]`. Si se omite, usa `tempo()`.]),
+    (name: "offset", type: "float | None", default: "None", desc: [Segundo de la pista donde arranca el primer compás. Por defecto es 0 con BPM manual y el primer pulso con tempo estimado.]),
+    (name: "beats_per_bar", type: "int", default: "4", desc: [Pulsos por compás, de 1 a 64.]),
+  ),
+  returns: (type: "AudioGrid", desc: [La rejilla con `bpm`, `offset`, `beats_per_bar` y `confidence` (de 0 a 1 para el tempo estimado, `None` con BPM manual).]),
+  desc: [La detección estima un pulso estable. Elige `offset` a oído si el primer tiempo fuerte cae después de una anacrusa. La rejilla vuelve a empezar en cada reproducción de la pista y deja intacto el tempo de la escena. Un valor fuera de rango, no finito o un `offset` negativo lanza `ValueError`.],
+  none,
+)
+
+#api-entry(
+  name: "AudioGrid.times",
+  kind: "method",
+  params: (
+    (name: "subdivision", type: "int", default: "1", desc: [Partes iguales por pulso, de 1 a 64. Si el pulso es una negra, 2 da corcheas, 3 tresillos y 4 semicorcheas.]),
+    (name: "steps", type: "Sequence[int] | None", default: "None", desc: [Posiciones dentro de cada compás, desde 0 hasta `beats_per_bar * subdivision - 1`. Por defecto se usan todas. `[]` deja el patrón vacío.]),
+  ),
+  returns: (type: "list[float]", desc: [Segundos de la pista desde el primer compás hasta antes del final del clip, en orden y sin duplicados.]),
+  desc: [A 120 BPM en 4/4, `times(steps=[0])` marca cada dos segundos y `times(4, steps=[0, 6, 10])` marca los segundos 0, 0.75 y 1.25 de cada compás. Suma `musica.start` a cada tiempo para usarlo con `scene.wait_until(seconds=...)`. Subdivisiones o posiciones fuera de rango lanzan `ValueError`.],
+  none,
+)
+
+#api-entry(
+  name: "AudioGrid.pulse",
+  kind: "method",
+  params: (
+    (name: "subdivision / steps", type: "int / Sequence[int] | None", default: "1 / None", desc: [El patrón y las restricciones de `times`.]),
+    (name: "decay", type: "float", default: "0.15", desc: [Segundos de caída exponencial, como en `Audio.pulse`. Debe ser positivo y finito o lanza `ValueError`.]),
+  ),
+  returns: (type: "Computed", desc: [Salta a 1 en cada paso elegido y decae hacia 0. Vale 0 antes del primer paso y fuera de la reproducción.]),
+  desc: [Para marcar el segundo y cuarto tiempo de cada compás de 4/4 usa `rejilla.pulse(steps=[1, 3])`.],
+  none,
+)
+
+#api-entry(
+  name: "AudioGrid.phase",
+  kind: "method",
+  returns: (type: "Computed", desc: [Fracción transcurrida del compás en `[0, 1)`, con valor 0 antes del primero y fuera de la reproducción.]),
+  desc: [Para mover el cursor de un secuenciador. Vuelve a 0 al inicio de cada compás. Si se superponen reproducciones de la misma pista, tanto `phase` como `pulse` devuelven el mayor valor activo.],
   none,
 )
 

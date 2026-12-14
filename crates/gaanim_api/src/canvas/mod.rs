@@ -46,7 +46,7 @@ pub type ImageHandle = DrawableHandle;
 mod audio_signals;
 mod authored;
 mod inspection;
-pub use audio_signals::{AUDIO_SHADER_FUNCTIONS, AUDIO_TIME_UNIFORM, SpectrumScale};
+pub use audio_signals::{AUDIO_SHADER_FUNCTIONS, AUDIO_TIME_UNIFORM, AudioGrid, SpectrumScale};
 pub use gaanim_media::analysis::AnalysisError as AudioAnalysisError;
 pub use gaanim_media::analysis::{AudioAnalysis, TempoEstimate};
 mod bar_race;

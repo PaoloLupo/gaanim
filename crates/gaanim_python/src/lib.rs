@@ -254,6 +254,7 @@ pub fn gaanim_core(_py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<pycanvas::PySegment>()?;
     m.add_class::<pycanvas::PyAudio>()?;
     m.add_class::<pycanvas::PyAudioTempo>()?;
+    m.add_class::<pycanvas::PyAudioGrid>()?;
     m.add_class::<pycanvas::PyAudioData>()?;
     m.add_class::<pycanvas::PyVoiceover>()?;
     m.add_class::<composition::PyComposition>()?;

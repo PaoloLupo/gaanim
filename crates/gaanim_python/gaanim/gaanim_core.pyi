@@ -3534,24 +3534,53 @@ class Audio:
         raises ``ValueError``.
         """
         ...
-    def pulse(self, decay: float = 0.15, *, low: Optional[float] = None, high: Optional[float] = None) -> Computed:
+    def pulse(
+        self, decay: float = 0.15, *, low: Optional[float] = None, high: Optional[float] = None,
+        threshold: Optional[float] = None, min_gap: float = 0.08,
+    ) -> Computed:
         """1 at each onset (a hit, a note, a syllable), fading out over ``decay`` seconds.
 
         The easiest way to make something react on the beat:
         ``scale_to(computed(lambda p: 1 + 0.2 * p, inputs=[music.pulse()]))``.
         With ``low`` and ``high`` only the onsets between those frequencies
         count, so ``pulse(low=40, high=120)`` follows the kick drum and not
-        the hi-hats. A non-positive ``decay``, only one of ``low``/``high``
-        or an invalid band raises ``ValueError``.
+        the hi-hats. ``threshold`` and ``min_gap`` select the same hits as
+        ``beats``. Invalid detection settings or a non-positive or non-finite
+        ``decay`` raise ``ValueError``.
         """
         ...
-    def beats(self, *, low: Optional[float] = None, high: Optional[float] = None) -> list[float]:
+    def beats(
+        self, *, low: Optional[float] = None, high: Optional[float] = None,
+        threshold: Optional[float] = None, min_gap: float = 0.08,
+    ) -> list[float]:
         """Seconds from the clip's start at which a sound starts, in order.
 
         These are onsets (hits, notes, syllables), not a tempo grid; add
         ``music.start`` once the clip has played to get timeline seconds.
-        With ``low`` and ``high``, only the onsets in that band (Hz). For the
-        beat grid itself use ``tempo``.
+        With ``low`` and ``high``, only the onsets in that band (Hz).
+        ``threshold`` is the minimum fraction of the strongest rise in the
+        file (default 0.3 in a band, 0.1 for full-spectrum flux). Peaks must
+        still stand out locally. ``min_gap`` skips hits within this many
+        source seconds of the last accepted hit. An incomplete or invalid
+        band, threshold outside [0, 1], negative gap or non-finite value
+        raises ``ValueError``. For a regular beat pattern use ``grid``.
+        """
+        ...
+    def grid(
+        self, *, bpm: Optional[float] = None, offset: Optional[float] = None, beats_per_bar: int = 4,
+    ) -> AudioGrid:
+        """Build a steady grid for this clip, without changing the scene tempo.
+
+        Without ``bpm``, use ``tempo()`` and treat its first beat as bar zero.
+        An explicit BPM starts at zero seconds. In either case ``offset``
+        sets the first bar's start in clip seconds. Supply it to align a
+        pickup or skip an intro. Invalid BPM (outside (0, 400]), negative
+        offset, non-finite values or a bar outside 1-64 beats raise ``ValueError``.
+
+        Example:
+            grid = music.grid(bpm=120, offset=2)
+            kick.opacity(grid.pulse(steps=[0, 2]))
+            hat.opacity(grid.pulse(2, steps=[1, 3, 5, 7], decay=0.06))
         """
         ...
     def tempo(self, *, min_bpm: float = 60.0, max_bpm: float = 200.0) -> AudioTempo:
@@ -3664,6 +3693,53 @@ class Audio:
         """
         ...
 
+class AudioGrid:
+    """A repeating pattern tied to each play of one clip, including silent passages."""
+    @property
+    def bpm(self) -> float:
+        """Estimated or supplied beats per minute."""
+        ...
+    @property
+    def offset(self) -> float:
+        """Clip second at which the first bar begins."""
+        ...
+    @property
+    def beats_per_bar(self) -> int:
+        """Number of beats before the pattern repeats."""
+        ...
+    @property
+    def confidence(self) -> Optional[float]:
+        """Strength of the estimated beat from 0 to 1, or None for a supplied BPM."""
+        ...
+    def times(self, subdivision: int = 1, *, steps: Optional[Sequence[int]] = None) -> list[float]:
+        """Clip seconds of selected steps in order, excluding the clip end.
+
+        Each beat has ``subdivision`` equal parts (2 for eighths, 3 for
+        triplets, 4 for sixteenths with a quarter-note beat). ``steps``
+        selects zero-based positions within each bar. None selects all,
+        duplicates count once, [] selects none. A subdivision outside
+        1-64 or a step outside [0, beats_per_bar * subdivision) raises
+        ``ValueError``. Add ``music.start`` after play for scene seconds.
+        """
+        ...
+    def pulse(
+        self, subdivision: int = 1, *, steps: Optional[Sequence[int]] = None, decay: float = 0.15,
+    ) -> Computed:
+        """Jump to 1 at each selected time and decay exponentially toward 0.
+
+        Uses the same pattern and validation as ``times``. The time constant
+        ``decay`` in seconds must be finite and positive or raises ``ValueError``.
+        Zero outside playback and until the first selected step.
+        """
+        ...
+    def phase(self) -> Computed:
+        """Fraction of the bar elapsed in [0, 1), restarting at each bar.
+
+        Zero before the first bar and outside playback. Use as a playhead.
+        For overlapping plays, grid signals return the largest active value.
+        """
+        ...
+
 class AudioTempo:
     """A steady tempo estimated by ``Audio.tempo``."""
     @property
@@ -3714,8 +3790,11 @@ class AudioData:
     def spectrum(self) -> list[list[float]]:
         """One row per frame with the amplitude of every bin, 0 to 1 against the loud end of the file."""
         ...
-    def onsets(self, *, low: Optional[float] = None, high: Optional[float] = None) -> list[float]:
-        """File seconds where a sound starts, or only between ``low`` and ``high`` Hz."""
+    def onsets(
+        self, *, low: Optional[float] = None, high: Optional[float] = None,
+        threshold: Optional[float] = None, min_gap: float = 0.08,
+    ) -> list[float]:
+        """File seconds of hits, with the same filters and validation as ``Audio.beats``."""
         ...
     def band(self, low: float, high: float) -> list[float]:
         """The amplitude between ``low`` and ``high`` Hz in every frame, 0 to 1 like ``Audio.band``; an invalid band raises ``ValueError``."""

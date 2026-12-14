@@ -20,8 +20,10 @@ const WINDOW: usize = 2048;
 /// Log-spaced spectrum bins between [`MIN_HZ`] and the Nyquist frequency.
 pub const BINS: usize = 96;
 pub const MIN_HZ: f64 = 20.0;
-/// Shortest time between two onsets, in seconds.
-const ONSET_GAP: f64 = 0.08;
+/// Default minimum interval between two onsets, in source seconds.
+pub const ONSET_GAP: f64 = 0.08;
+const FLUX_THRESHOLD: f32 = 0.1;
+const BAND_THRESHOLD: f32 = 0.3;
 /// How early the spectral flux peaks before a sound starts: a centered
 /// window already hears it half a window ahead. Measured on clicks and
 /// drum hits; added back to every onset.
@@ -41,6 +43,14 @@ pub enum AnalysisError {
     InvalidBand { low: f64, high: f64, nyquist: f64 },
     #[error("smoothing must be in [0, 1), got {0}")]
     InvalidSmoothing(f64),
+    #[error("threshold must be in [0, 1], got {0}")]
+    InvalidThreshold(f64),
+    #[error("min_gap must be a finite non-negative number of seconds, got {0}")]
+    InvalidOnsetGap(f64),
+    #[error("decay must be a finite positive number of seconds, got {0}")]
+    InvalidDecay(f64),
+    #[error("{0}")]
+    InvalidGrid(&'static str),
     #[error("a tempo range needs 0 < min_bpm < max_bpm <= 400, got {min} to {max} BPM")]
     InvalidTempoRange { min: f64, max: f64 },
     #[error("a decibel range must be positive and at most {max} dB, got {0}", max = SILENCE_DB.abs())]
@@ -76,6 +86,7 @@ pub struct AudioAnalysis {
     spectrum: Vec<f32>,
     /// `BINS + 1` bin edges, in Hz.
     edges: Vec<f64>,
+    flux: Vec<f32>,
     onsets: Vec<f64>,
     /// The decoded mono samples as 16-bit values against the file's peak,
     /// for signed waveforms: half the memory of `f32`, finer than a pixel.
@@ -223,12 +234,8 @@ impl AudioAnalysis {
             }
         }
         let frame_rate = rate / HOP as f64;
-        let onsets = pick_onsets(
-            &spectral_flux(&spectrum, frames),
-            frame_rate,
-            ONSET_LATENCY,
-            0.1,
-        );
+        let flux = spectral_flux(&spectrum, frames);
+        let onsets = pick_onsets(&flux, frame_rate, ONSET_LATENCY, FLUX_THRESHOLD, ONSET_GAP);
         let peak = samples
             .iter()
             .fold(0.0f32, |peak, sample| peak.max(sample.abs()));
@@ -243,6 +250,7 @@ impl AudioAnalysis {
             rms,
             spectrum,
             edges,
+            flux,
             onsets,
             pcm,
             sample_rate,
@@ -355,6 +363,37 @@ impl AudioAnalysis {
     /// Source seconds where a sound starts between `low` and `high` Hz, so a
     /// kick drum (40-120 Hz) does not pick up the hi-hats.
     pub fn band_onsets(&self, low: f64, high: f64) -> Result<Vec<f64>, AnalysisError> {
+        self.detect_onsets(Some((low, high)), None, ONSET_GAP)
+    }
+
+    /// Onsets above a fraction of the strongest rise, separated by at least
+    /// `min_gap` source seconds. The local peak and mean tests still apply.
+    pub fn detect_onsets(
+        &self,
+        band: Option<(f64, f64)>,
+        threshold: Option<f64>,
+        min_gap: f64,
+    ) -> Result<Vec<f64>, AnalysisError> {
+        if let Some(value) = threshold
+            && !(0.0..=1.0).contains(&value)
+        {
+            return Err(AnalysisError::InvalidThreshold(value));
+        }
+        if !min_gap.is_finite() || min_gap < 0.0 {
+            return Err(AnalysisError::InvalidOnsetGap(min_gap));
+        }
+        let Some((low, high)) = band else {
+            if threshold.is_none() && min_gap == ONSET_GAP {
+                return Ok(self.onsets.clone());
+            }
+            return Ok(pick_onsets(
+                &self.flux,
+                self.frame_rate,
+                ONSET_LATENCY,
+                threshold.map_or(FLUX_THRESHOLD, |v| v as f32),
+                min_gap,
+            ));
+        };
         // A band's amplitude rises in the frame centered on the hit, without
         // the log flux's half-window lead. A hit lifts it at once; the
         // bounces of a sweeping kick or a beating bass rise far less.
@@ -362,7 +401,8 @@ impl AudioAnalysis {
             &self.band_rise(low, high)?,
             self.frame_rate,
             0.0,
-            0.3,
+            threshold.map_or(BAND_THRESHOLD, |v| v as f32),
+            min_gap,
         ))
     }
 
@@ -422,7 +462,7 @@ impl AudioAnalysis {
                 max: max_bpm,
             });
         }
-        let flux = spectral_flux(&self.spectrum, self.frames());
+        let flux = &self.flux;
         // The beat is where the kick and the bass hit: the off-beat hi-hats
         // carry as much broadband flux and would shift the phase half a beat.
         let low = self
@@ -432,7 +472,7 @@ impl AudioAnalysis {
         // The period weighs the low hits too, or a hi-hat as loud as the
         // kick would make the half beat the period.
         let periodic: Vec<f32> = match &low {
-            Some(low) => low.iter().zip(&flux).map(|(l, f)| l + 0.5 * f).collect(),
+            Some(low) => low.iter().zip(flux).map(|(l, f)| l + 0.5 * f).collect(),
             None => flux.clone(),
         };
         // The log flux leads a hit by half a window; a band's rise does not.
@@ -535,7 +575,7 @@ fn spectral_flux(spectrum: &[f32], frames: usize) -> Vec<f32> {
 
 /// Onsets from a normalized spectral flux: peaks above a local mean.
 /// A peak counts from `floor` of the largest one.
-fn pick_onsets(flux: &[f32], frame_rate: f64, latency: f64, floor: f32) -> Vec<f64> {
+fn pick_onsets(flux: &[f32], frame_rate: f64, latency: f64, floor: f32, min_gap: f64) -> Vec<f64> {
     let frames = flux.len();
     if frames < 3 || flux.iter().all(|&value| value <= 0.0) {
         return Vec::new();
@@ -560,7 +600,7 @@ fn pick_onsets(flux: &[f32], frame_rate: f64, latency: f64, floor: f32) -> Vec<f
             continue;
         }
         let time = frame as f64 / frame_rate + latency;
-        if time - last >= ONSET_GAP {
+        if time - last >= min_gap {
             onsets.push(time);
             last = time;
         }
@@ -998,6 +1038,43 @@ mod tests {
             );
         }
         assert!(analysis.band_onsets(200.0, 100.0).is_err());
+    }
+
+    #[test]
+    fn onset_controls_filter_rises_and_keep_the_first_hit_in_a_gap() {
+        let mut flux = vec![0.0; 60];
+        for (frame, value) in [(10, 0.4), (16, 1.0), (40, 0.6)] {
+            flux[frame] = value;
+        }
+        let detect = |floor, gap| pick_onsets(&flux, 100.0, 0.0, floor, gap);
+        assert_eq!(detect(0.3, 0.04), vec![0.10, 0.16, 0.40]);
+        assert_eq!(detect(0.3, 0.08), vec![0.10, 0.40]);
+        assert_eq!(detect(0.6, 0.08), vec![0.16, 0.40]);
+        let analysis = AudioAnalysis::from_samples(&kick_and_hat(120.0, 0.5, 6.0), RATE);
+        let band = Some((30.0, 120.0));
+        assert_eq!(
+            analysis.detect_onsets(None, Some(0.1), ONSET_GAP).unwrap(),
+            analysis.onsets()
+        );
+        let sparse = analysis.detect_onsets(band, Some(0.3), 0.8).unwrap();
+        assert_eq!(
+            sparse,
+            analysis
+                .band_onsets(30.0, 120.0)
+                .unwrap()
+                .into_iter()
+                .step_by(2)
+                .collect::<Vec<_>>()
+        );
+        for value in [-0.01, f64::NAN, f64::INFINITY] {
+            assert!(
+                analysis
+                    .detect_onsets(None, Some(value), ONSET_GAP)
+                    .is_err()
+            );
+            assert!(analysis.detect_onsets(band, None, value).is_err());
+        }
+        assert!(analysis.detect_onsets(band, Some(1.1), ONSET_GAP).is_err());
     }
 
     #[test]
